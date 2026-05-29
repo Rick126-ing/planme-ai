@@ -76,6 +76,7 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [selectedGoalId, setSelectedGoalId] = useState("all");
   const [selectedDate, setSelectedDate] = useState(getLocalDateString());
+  const [activeSection, setActiveSection] = useState("dashboard");
  
   async function loadData() {
     try {
@@ -217,9 +218,101 @@ function getTaskColorKey(task) {
   const goal = getGoalById(task.goal_id);
   return goal?.color_key || "neutral";
 }
- 
+  const menuItems = [
+  {
+    id: "dashboard",
+    label: "Dashboard",
+    icon: "⌘",
+  },
+  {
+    id: "calendar",
+    label: "Calendario",
+    icon: "◷",
+  },
+  {
+    id: "goals",
+    label: "Obiettivi",
+    icon: "◎",
+  },
+  {
+    id: "planner",
+    label: "Planner IA",
+    icon: "✦",
+  },
+  {
+    id: "features",
+    label: "Funzionalità",
+    icon: "▣",
+  },
+  {
+    id: "settings",
+    label: "Impostazioni",
+    icon: "⚙",
+  },
+];
+
+const showDashboard = activeSection === "dashboard";
+
+const showCalendar =
+  activeSection === "dashboard" || activeSection === "calendar";
+
+const showStats =
+  activeSection === "dashboard" || activeSection === "planner";
+
+const showPlanner = activeSection === "planner";
+
+const showGoals =
+  activeSection === "dashboard" || activeSection === "goals";
+
+const showTasks =
+  activeSection === "calendar";
+
+const showDashboardTools =
+  activeSection === "dashboard";
+
+const showFeatures =
+  activeSection === "features";
+
+const showSettings =
+  activeSection === "settings";
+
   return (
+    <div className="app-shell">
+    <aside className="sidebar">
+      <div className="sidebar-brand">
+        <div className="brand-mark">P</div>
+
+        <div>
+          <strong>PlanMe AI</strong>
+          <span>Study planner</span>
+        </div>
+      </div>
+
+      <nav className="sidebar-nav">
+        {menuItems.map((item) => (
+          <button
+            key={item.id}
+            className={
+              activeSection === item.id
+                ? "sidebar-link active"
+                : "sidebar-link"
+            }
+            onClick={() => setActiveSection(item.id)}
+          >
+            <span>{item.icon}</span>
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
+      <div className="sidebar-footer">
+        <span>Modalità MVP</span>
+        <strong>Locale</strong>
+      </div>
+    </aside>
+
     <div className="app">
+
       {/* ── Hero ── */}
       <header className="hero">
         <div>
@@ -233,289 +326,468 @@ function getTaskColorKey(task) {
       </header>
  
       <main className="layout">
- 
-        {/* ── Calendario ── */}
-        <section className="card today-card">
-          <div className="calendar-header">
-            <button className="calendar-nav" onClick={() => changeSelectedDate(-1)} aria-label="Giorno precedente">
-              ‹
-            </button>
-            <div className="calendar-title">
-              <p>Calendario</p>
-              <h2>{formatLongDate(`${selectedDate}T12:00:00`)}</h2>
-            </div>
-            <button className="calendar-nav" onClick={() => changeSelectedDate(1)} aria-label="Giorno successivo">
-              ›
-            </button>
-          </div>
- 
-          <div className="calendar-actions">
-            <button className="secondary" onClick={goToToday}>Oggi</button>
-            <span>{selectedDateTasks.length} attività</span>
-          </div>
- 
-          <div className="week-strip">
-            {weekDays.map((day) => {
-              const taskCount = getTasksCountForDate(day.dateString);
-              return (
-                <button
-                  key={day.dateString}
-                  className={day.dateString === selectedDate ? "week-day active" : "week-day"}
-                  onClick={() => setSelectedDate(day.dateString)}
-                >
-                  <span>{day.dayName}</span>
-                  <strong>{day.dayNumber}</strong>
-                  {taskCount > 0 ? <em>{taskCount}</em> : <i />}
-                </button>
-              );
-            })}
-          </div>
- 
-          <div className="day-timeline">
-            {selectedDateTasks.length === 0 && (
-              <div className="empty-day">
-                <h3>Nessuna attività prevista</h3>
-                <p>
-                  Nessuna attività per questo giorno. Genera un piano con la chat
-                  oppure naviga nei giorni successivi.
-                </p>
-              </div>
-            )}
- 
-            {selectedDateTasks.map((task) => (
-              <article
-  className={`timeline-item goal-color-${getTaskColorKey(task)}`}
-  key={task.id}
->
-                <div className="timeline-time">
-                  <strong>{formatTime(task.start_time)}</strong>
-                  <span>{formatTime(task.end_time)}</span>
-                </div>
- 
-                <div className="timeline-content">
-                  <div className="task-top">
-                    <h3>{task.title}</h3>
-                    <span className={`priority ${task.priority}`}>
-                      {PRIORITY_LABEL[task.priority] ?? task.priority}
-                    </span>
-                  </div>
- 
-                  <p>{task.description}</p>
- 
-                  <div className="timeline-meta">
-                    <span>{task.type}</span>
-                    <span className={`status ${task.status}`}>
-                      {STATUS_LABEL[task.status] ?? task.status}
-                    </span>
-                  </div>
- 
-                  <div className="timeline-actions">
-                    {task.status !== "completed" && (
-                      <button
-                        className="secondary"
-                        onClick={() => updateTaskStatus(task.id, "completed")}
-                      >
-                        ✓ Completa
-                      </button>
-                    )}
-                    {task.status !== "completed" && task.status !== "skipped" && (
-                      <button
-                        className="warning"
-                        onClick={() => updateTaskStatus(task.id, "skipped")}
-                      >
-                        → Salta
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
- 
-        {/* ── Riepilogo ── */}
-        <section className="card stats-card">
-          <h2>Riepilogo</h2>
-          <div className="stats-grid">
-            <div className="stat">
-              <span>{goals.length}</span>
-              <p>Obiettivi</p>
-            </div>
-            <div className="stat">
-              <span>{filteredTasks.length}</span>
-              <p>Task totali</p>
-            </div>
-            <div className="stat">
-              <span>{completedTasks}</span>
-              <p>Completate</p>
-            </div>
-            <div className="stat">
-              <span>{todoTasks}</span>
-              <p>Da fare</p>
-            </div>
-          </div>
-        </section>
- 
-        {/* ── Chat Planner ── */}
-        <section className="card planner-card">
-          <h2>Chat Planner</h2>
-          <p className="section-text">
-            Scrivi cosa devi organizzare. L'IA crea obiettivi e attività
-            salvandoli nel database.
-          </p>
- 
-          <textarea
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            placeholder="Es. Ho un esame di fisiologia il 10 luglio e devo studiare 18 capitoli."
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) generatePlan();
-            }}
-          />
- 
-          <button onClick={generatePlan} disabled={loading}>
-            {loading ? "⏳ Generando piano…" : "✦ Genera piano"}
-          </button>
- 
-          <button
-            className="secondary planner-secondary"
-            onClick={reschedulePlan}
-            disabled={loading}
-          >
-            ↺ Ripianifica saltate
-          </button>
- 
-          {plannerResponse && (
-            <div className="planner-response">{plannerResponse}</div>
-          )}
-        </section>
- 
-        {/* ── Obiettivi ── */}
-        <section className="card goals-card">
-          <h2>Obiettivi</h2>
- 
-          <div className="list">
-            {goals.length === 0 && (
-              <p style={{ color: "var(--text-3)", fontSize: 14 }}>
-                Nessun obiettivo trovato.
-              </p>
-            )}
- 
-            {goals.map((goal) => (
-              <article
-  className={`goal-item goal-color-${goal.color_key || "neutral"}`}
-  key={goal.id}
->
-                <div className="goal-content">
-                  <div className="task-top">
-                    <h3>{goal.title}</h3>
-                    <span className="goal-category">{goal.category}</span>
-                  </div>
-                  <p>{goal.description}</p>
-                  <div className="goal-meta">
-                    <span>📅 Scadenza: {formatDate(goal.deadline)}</span>
-                    <span>
-                      📖 {goal.completed_units || 0} / {goal.total_units || 0} capitoli
-                    </span>
-                  </div>
-                </div>
- 
-                <div className="goal-actions">
-                  <div className="badge">{STATUS_LABEL[goal.status] ?? goal.status}</div>
-                  <button className="danger" onClick={() => deleteGoal(goal.id)}>
-                    Elimina
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
- 
-        {/* ── Attività ── */}
-        <section className="card tasks-card">
-          <div className="section-header">
-            <div>
-              <h2>Attività</h2>
-              <p className="section-text">
-                Filtra per obiettivo o visualizza tutto il piano.
-              </p>
-            </div>
- 
-            <select
-              value={selectedGoalId}
-              onChange={(e) => setSelectedGoalId(e.target.value)}
-              className="goal-filter"
+  {showCalendar && (
+    <section className="card today-card">
+      <div className="calendar-header">
+        <button
+          className="calendar-nav"
+          onClick={() => changeSelectedDate(-1)}
+          aria-label="Giorno precedente"
+        >
+          ‹
+        </button>
+
+        <div className="calendar-title">
+          <p>Calendario</p>
+          <h2>{formatLongDate(`${selectedDate}T12:00:00`)}</h2>
+        </div>
+
+        <button
+          className="calendar-nav"
+          onClick={() => changeSelectedDate(1)}
+          aria-label="Giorno successivo"
+        >
+          ›
+        </button>
+      </div>
+
+      <div className="calendar-actions">
+        <button className="secondary" onClick={goToToday}>
+          Oggi
+        </button>
+
+        <span>{selectedDateTasks.length} attività</span>
+      </div>
+
+      <div className="week-strip">
+        {weekDays.map((day) => {
+          const taskCount = getTasksCountForDate(day.dateString);
+
+          return (
+            <button
+              key={day.dateString}
+              className={
+                day.dateString === selectedDate
+                  ? "week-day active"
+                  : "week-day"
+              }
+              onClick={() => setSelectedDate(day.dateString)}
             >
-              <option value="all">Tutti gli obiettivi</option>
-              {goals.map((goal) => (
-                <option key={goal.id} value={goal.id}>
-                  {goal.title}
-                </option>
-              ))}
-            </select>
+              <span>{day.dayName}</span>
+              <strong>{day.dayNumber}</strong>
+              {taskCount > 0 ? <em>{taskCount}</em> : <i />}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="day-timeline">
+        {selectedDateTasks.length === 0 && (
+          <div className="empty-day">
+            <h3>Nessuna attività prevista</h3>
+            <p>
+              Nessuna attività per questo giorno. Genera un piano con la chat
+              oppure naviga nei giorni successivi.
+            </p>
           </div>
- 
-          <div className="list">
-            {filteredTasks.length === 0 && (
-              <p style={{ color: "var(--text-3)", fontSize: 14 }}>
-                Nessuna attività trovata.
-              </p>
-            )}
- 
-            {filteredTasks.map((task) => (
-              <article
-  className={`task-item goal-color-${getTaskColorKey(task)}`}
-  key={task.id}
->
-                <div>
-                  <div className="task-top">
-                    <h3>{task.title}</h3>
-                    <span className={`priority ${task.priority}`}>
-                      {PRIORITY_LABEL[task.priority] ?? task.priority}
-                    </span>
-                  </div>
-                  <p>{task.description}</p>
-                  <small>
-                    {formatDate(task.task_date)} · {formatTime(task.start_time)}–{formatTime(task.end_time)} · {task.type}
-                  </small>
-                </div>
- 
-                <div className="task-actions">
-                  <span className={`status ${task.status}`}>
-                    {STATUS_LABEL[task.status] ?? task.status}
-                  </span>
- 
-                  {task.status !== "completed" && (
-                    <button
-                      className="secondary"
-                      onClick={() => updateTaskStatus(task.id, "completed")}
-                    >
-                      ✓ Completa
-                    </button>
-                  )}
- 
-                  {task.status !== "completed" && task.status !== "skipped" && (
-                    <button
-                      className="warning"
-                      onClick={() => updateTaskStatus(task.id, "skipped")}
-                    >
-                      → Salta
-                    </button>
-                  )}
- 
-                  <button className="danger" onClick={() => deleteTask(task.id)}>
-                    Elimina
+        )}
+
+        {selectedDateTasks.map((task) => (
+          <article
+            className={`timeline-item goal-color-${getTaskColorKey(task)}`}
+            key={task.id}
+          >
+            <div className="timeline-time">
+              <strong>{formatTime(task.start_time)}</strong>
+              <span>{formatTime(task.end_time)}</span>
+            </div>
+
+            <div className="timeline-content">
+              <div className="task-top">
+                <h3>{task.title}</h3>
+
+                <span className={`priority ${task.priority}`}>
+                  {PRIORITY_LABEL[task.priority] ?? task.priority}
+                </span>
+              </div>
+
+              <p>{task.description}</p>
+
+              <div className="timeline-meta">
+                <span>{task.type}</span>
+                <span className={`status ${task.status}`}>
+                  {STATUS_LABEL[task.status] ?? task.status}
+                </span>
+              </div>
+
+              <div className="timeline-actions">
+                {task.status !== "completed" && (
+                  <button
+                    className="secondary"
+                    onClick={() => updateTaskStatus(task.id, "completed")}
+                  >
+                    ✓ Completa
                   </button>
-                </div>
-              </article>
-            ))}
+                )}
+
+                {task.status !== "completed" && task.status !== "skipped" && (
+                  <button
+                    className="warning"
+                    onClick={() => updateTaskStatus(task.id, "skipped")}
+                  >
+                    → Salta
+                  </button>
+                )}
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  )}
+
+  {showStats && (
+    <section className="card stats-card">
+      <h2>Riepilogo</h2>
+
+      <div className="stats-grid">
+        <div className="stat">
+          <span>{goals.length}</span>
+          <p>Obiettivi</p>
+        </div>
+
+        <div className="stat">
+          <span>{filteredTasks.length}</span>
+          <p>Task totali</p>
+        </div>
+
+        <div className="stat">
+          <span>{completedTasks}</span>
+          <p>Completate</p>
+        </div>
+
+        <div className="stat">
+          <span>{todoTasks}</span>
+          <p>Da fare</p>
+        </div>
+      </div>
+    </section>
+  )}
+
+  {showDashboardTools && (
+  <section className="card dashboard-tools-card">
+    <div className="section-header">
+      <div>
+        <h2>Strumenti IA</h2>
+        <p className="section-text">
+          Accessi rapidi agli strumenti avanzati che verranno integrati in PlanMe AI.
+        </p>
+      </div>
+    </div>
+
+    <div className="dashboard-tools-grid">
+      <article className="dashboard-tool-item">
+        <div className="dashboard-tool-icon">✍</div>
+
+        <div>
+          <h3>Lavagna IA</h3>
+          <p>
+            Risolvi esercizi, correggi risposte e ricevi spiegazioni passo passo.
+          </p>
+
+          <button className="secondary" disabled>
+            Prossimamente
+          </button>
+        </div>
+      </article>
+
+      <article className="dashboard-tool-item">
+        <div className="dashboard-tool-icon">▤</div>
+
+        <div>
+          <h3>Lezione + Test IA</h3>
+          <p>
+            Genera lezioni, quiz e simulazioni partendo da un argomento o da materiale caricato.
+          </p>
+
+          <button className="secondary" disabled>
+            Prossimamente
+          </button>
+        </div>
+      </article>
+    </div>
+  </section>
+)}
+
+  {showPlanner && (
+    <section className="card planner-card">
+      <h2>Chat Planner</h2>
+
+      <p className="section-text">
+        Scrivi cosa devi organizzare. L'IA crea obiettivi e attività
+        salvandoli nel database.
+      </p>
+
+      <textarea
+        value={message}
+        onChange={(e) => setMessage(e.target.value)}
+        placeholder="Es. Ho un esame di fisiologia il 10 luglio e devo studiare 18 capitoli."
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) generatePlan();
+        }}
+      />
+
+      <button onClick={generatePlan} disabled={loading}>
+        {loading ? "⏳ Generando piano…" : "✦ Genera piano"}
+      </button>
+
+      <button
+        className="secondary planner-secondary"
+        onClick={reschedulePlan}
+        disabled={loading}
+      >
+        ↺ Ripianifica saltate
+      </button>
+
+      {plannerResponse && (
+        <div className="planner-response">{plannerResponse}</div>
+      )}
+    </section>
+  )}
+
+  {showGoals && (
+    <section className="card goals-card">
+      <h2>Obiettivi</h2>
+
+      <div className="list">
+        {goals.length === 0 && (
+          <p style={{ color: "var(--text-3)", fontSize: 14 }}>
+            Nessun obiettivo trovato.
+          </p>
+        )}
+
+        {goals.map((goal) => (
+          <article
+            className={`goal-item goal-color-${goal.color_key || "neutral"}`}
+            key={goal.id}
+          >
+            <div className="goal-content">
+              <div className="task-top">
+                <h3>{goal.title}</h3>
+                <span className="goal-category">{goal.category}</span>
+              </div>
+
+              <p>{goal.description}</p>
+
+              <div className="goal-meta">
+                <span>📅 Scadenza: {formatDate(goal.deadline)}</span>
+                <span>
+                  📖 {goal.completed_units || 0} / {goal.total_units || 0} capitoli
+                </span>
+              </div>
+            </div>
+
+            <div className="goal-actions">
+              <div className="badge">
+                {STATUS_LABEL[goal.status] ?? goal.status}
+              </div>
+
+              <button
+                className="danger"
+                onClick={() => deleteGoal(goal.id)}
+              >
+                Elimina
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  )}
+
+  {showTasks && (
+    <section className="card tasks-card">
+      <div className="section-header">
+        <div>
+          <h2>Attività</h2>
+          <p className="section-text">
+            Filtra per obiettivo o visualizza tutto il piano.
+          </p>
+        </div>
+
+        <select
+          value={selectedGoalId}
+          onChange={(e) => setSelectedGoalId(e.target.value)}
+          className="goal-filter"
+        >
+          <option value="all">Tutti gli obiettivi</option>
+          {goals.map((goal) => (
+            <option key={goal.id} value={goal.id}>
+              {goal.title}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="list">
+        {filteredTasks.length === 0 && (
+          <p style={{ color: "var(--text-3)", fontSize: 14 }}>
+            Nessuna attività trovata.
+          </p>
+        )}
+
+        {filteredTasks.map((task) => (
+          <article
+            className={`task-item goal-color-${getTaskColorKey(task)}`}
+            key={task.id}
+          >
+            <div>
+              <div className="task-top">
+                <h3>{task.title}</h3>
+
+                <span className={`priority ${task.priority}`}>
+                  {PRIORITY_LABEL[task.priority] ?? task.priority}
+                </span>
+              </div>
+
+              <p>{task.description}</p>
+
+              <small>
+                {formatDate(task.task_date)} · {formatTime(task.start_time)}–
+                {formatTime(task.end_time)} · {task.type}
+              </small>
+            </div>
+
+            <div className="task-actions">
+              <span className={`status ${task.status}`}>
+                {STATUS_LABEL[task.status] ?? task.status}
+              </span>
+
+              {task.status !== "completed" && (
+                <button
+                  className="secondary"
+                  onClick={() => updateTaskStatus(task.id, "completed")}
+                >
+                  ✓ Completa
+                </button>
+              )}
+
+              {task.status !== "completed" && task.status !== "skipped" && (
+                <button
+                  className="warning"
+                  onClick={() => updateTaskStatus(task.id, "skipped")}
+                >
+                  → Salta
+                </button>
+              )}
+
+              <button
+                className="danger"
+                onClick={() => deleteTask(task.id)}
+              >
+                Elimina
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  )}
+
+  {showFeatures && (
+    <section className="card features-card">
+      <div className="section-header">
+        <div>
+          <h2>Funzionalità</h2>
+          <p className="section-text">
+            Pannello delle funzionalità che verranno implementate nelle prossime versioni.
+          </p>
+        </div>
+      </div>
+
+      <div className="features-grid">
+        <article className="feature-item">
+          <div className="feature-icon">✍</div>
+          <div>
+            <h3>Lavagna IA</h3>
+            <p>
+              Risolvi esercizi, correggi risposte e ricevi spiegazioni passo passo.
+            </p>
+            <span>Prossimamente</span>
           </div>
-        </section>
- 
+        </article>
+
+        <article className="feature-item">
+          <div className="feature-icon">▤</div>
+          <div>
+            <h3>Lezione + Test IA</h3>
+            <p>
+              Genera lezioni, quiz e simulazioni partendo da un argomento o da materiale caricato.
+            </p>
+            <span>Prossimamente</span>
+          </div>
+        </article>
+
+        <article className="feature-item">
+          <div className="feature-icon">◫</div>
+          <div>
+            <h3>Programma di studio</h3>
+            <p>
+              Scrivi o carica il programma dell'esame per creare piani più precisi.
+            </p>
+            <span>In pianificazione</span>
+          </div>
+        </article>
+
+        <article className="feature-item">
+          <div className="feature-icon">◎</div>
+          <div>
+            <h3>Materiali</h3>
+            <p>
+              Organizza appunti, PDF, testi e risorse collegabili agli obiettivi.
+            </p>
+            <span>Prossimamente</span>
+          </div>
+        </article>
+      </div>
+    </section>
+  )}
+
+  {showSettings && (
+    <section className="card settings-card">
+      <div className="section-header">
+        <div>
+          <h2>Impostazioni</h2>
+          <p className="section-text">
+            Configurazioni utente e preferenze dell'app. Sezione provvisoria MVP.
+          </p>
+        </div>
+      </div>
+
+      <div className="settings-list">
+        <div className="settings-row">
+          <span>Utente test</span>
+          <strong>{TEST_USER_ID}</strong>
+        </div>
+
+        <div className="settings-row">
+          <span>Backend API</span>
+          <strong>{API_BASE}</strong>
+        </div>
+
+        <div className="settings-row">
+          <span>Planner IA</span>
+          <strong>Attivo lato backend</strong>
+        </div>
+      </div>
+    </section>
+  )}
       </main>
     </div>
-  );
+  </div>
+);
 }
- 
+
 export default App;
+ 
  
