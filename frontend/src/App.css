@@ -250,7 +250,7 @@ h1 {
   grid-area: tasks;
 }
 
-.dashboard-tools-card {
+.daily-activities-card {
   grid-area: tools;
 }
 
@@ -1310,4 +1310,204 @@ small {
   color: var(--text-2);
   font-size: 14px;
   line-height: 1.5;
+}
+/* ─── Daily activities card ───────────────────────────────── */
+
+.daily-activities-list {
+  display: grid;
+  gap: 10px;
+}
+
+.daily-empty {
+  padding: 18px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px dashed var(--border);
+}
+
+.daily-empty strong {
+  display: block;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
+.daily-empty span {
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+.daily-activity-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 58px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 14px 14px 18px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  overflow: hidden;
+}
+
+.daily-activity-item::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 4px;
+  border-radius: 999px;
+  background: var(--goal-color, var(--accent));
+}
+
+.daily-activity-time {
+  color: var(--goal-color, var(--accent));
+  font-weight: 900;
+  font-size: 14px;
+}
+
+.daily-activity-content h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.daily-activity-content p {
+  margin: 4px 0 0;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.daily-more {
+  padding: 12px;
+  text-align: center;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: #a5b4fc;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+@media (max-width: 760px) {
+  .daily-activity-item {
+    grid-template-columns: 1fr;
+    align-items: flex-start;
+  }
+}
+/* ─── Calendar page full layout ───────────────────────────── */
+
+.calendar-page-layout {
+  grid-template-columns: 1fr;
+  grid-template-areas:
+    "today"
+    "tasks";
+}
+
+.calendar-page-layout .today-card {
+  min-height: 560px;
+}
+
+.calendar-page-layout .tasks-card {
+  grid-area: tasks;
+}
+/* ─── Daily summary compact ───────────────────────────────── */
+
+.daily-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.daily-summary-box {
+  padding: 16px 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  text-align: center;
+}
+
+.daily-summary-box span {
+  display: block;
+  font-family: 'Syne', sans-serif;
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.daily-summary-box p {
+  margin: 4px 0 0;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.next-daily-task {
+  margin-top: 10px;
+}
+
+.next-daily-task > p {
+  margin: 0 0 10px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.next-task-box {
+  position: relative;
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 14px;
+  padding: 16px 16px 16px 20px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--goal-border, var(--border-soft));
+  overflow: hidden;
+}
+
+.next-task-box::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 4px;
+  border-radius: 999px;
+  background: var(--goal-color, var(--accent));
+}
+
+.next-task-box strong {
+  display: block;
+  color: var(--goal-color, var(--accent));
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.next-task-box span {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.next-task-box h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.next-task-box p {
+  margin: 5px 0 0;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.daily-empty.compact {
+  padding: 16px;
 }

@@ -203,6 +203,20 @@ function App() {
   );
  
   const weekDays = getWeekDays(selectedDate);
+
+  const selectedDateCompletedTasks = selectedDateTasks.filter(
+  (task) => task.status === "completed"
+).length;
+
+const selectedDateTodoTasks = selectedDateTasks.filter(
+  (task) => task.status === "todo"
+).length;
+
+const nextDailyTask = selectedDateTasks.find(
+  (task) => task.status !== "completed" && task.status !== "skipped"
+);
+
+const activeGoals = goals.filter((goal) => goal.status === "active");
  
   function getTasksCountForDate(dateString) {
     return filteredTasks.filter(
@@ -267,7 +281,7 @@ const showGoals =
 const showTasks =
   activeSection === "calendar";
 
-const showDashboardTools =
+const showDailyActivities =
   activeSection === "dashboard";
 
 const showFeatures =
@@ -325,7 +339,13 @@ const showSettings =
         </div>
       </header>
  
-      <main className="layout">
+      <main
+  className={
+    activeSection === "calendar"
+      ? "layout calendar-page-layout"
+      : "layout"
+  }
+>
   {showCalendar && (
     <section className="card today-card">
       <div className="calendar-header">
@@ -474,47 +494,55 @@ const showSettings =
     </section>
   )}
 
-  {showDashboardTools && (
-  <section className="card dashboard-tools-card">
+  {showDailyActivities && (
+  <section className="card daily-activities-card">
     <div className="section-header">
       <div>
-        <h2>Strumenti IA</h2>
+        <h2>Attività giornaliere</h2>
         <p className="section-text">
-          Accessi rapidi agli strumenti avanzati che verranno integrati in PlanMe AI.
+          Sintesi del giorno selezionato nel calendario.
         </p>
       </div>
     </div>
 
-    <div className="dashboard-tools-grid">
-      <article className="dashboard-tool-item">
-        <div className="dashboard-tool-icon">✍</div>
+    <div className="daily-summary-grid">
+      <div className="daily-summary-box">
+        <span>{selectedDateTasks.length}</span>
+        <p>Previste</p>
+      </div>
 
-        <div>
-          <h3>Lavagna IA</h3>
-          <p>
-            Risolvi esercizi, correggi risposte e ricevi spiegazioni passo passo.
-          </p>
+      <div className="daily-summary-box">
+        <span>{selectedDateCompletedTasks}</span>
+        <p>Completate</p>
+      </div>
 
-          <button className="secondary" disabled>
-            Prossimamente
-          </button>
+      <div className="daily-summary-box">
+        <span>{selectedDateTodoTasks}</span>
+        <p>Da fare</p>
+      </div>
+    </div>
+
+    <div className="next-daily-task">
+      <p>Prossima attività</p>
+
+      {nextDailyTask ? (
+        <article className={`next-task-box goal-color-${getTaskColorKey(nextDailyTask)}`}>
+          <div>
+            <strong>{formatTime(nextDailyTask.start_time)}</strong>
+            <span>{formatTime(nextDailyTask.end_time)}</span>
+          </div>
+
+          <div>
+            <h3>{nextDailyTask.title}</h3>
+            <p>{nextDailyTask.type}</p>
+          </div>
+        </article>
+      ) : (
+        <div className="daily-empty compact">
+          <strong>Nessuna attività imminente</strong>
+          <span>Per questo giorno non ci sono attività da svolgere.</span>
         </div>
-      </article>
-
-      <article className="dashboard-tool-item">
-        <div className="dashboard-tool-icon">▤</div>
-
-        <div>
-          <h3>Lezione + Test IA</h3>
-          <p>
-            Genera lezioni, quiz e simulazioni partendo da un argomento o da materiale caricato.
-          </p>
-
-          <button className="secondary" disabled>
-            Prossimamente
-          </button>
-        </div>
-      </article>
+      )}
     </div>
   </section>
 )}
@@ -556,54 +584,54 @@ const showSettings =
   )}
 
   {showGoals && (
-    <section className="card goals-card">
-      <h2>Obiettivi</h2>
+  <section className="card goals-card">
+    <h2>{activeSection === "dashboard" ? "Obiettivi attivi" : "Obiettivi"}</h2>
 
-      <div className="list">
-        {goals.length === 0 && (
-          <p style={{ color: "var(--text-3)", fontSize: 14 }}>
-            Nessun obiettivo trovato.
-          </p>
-        )}
+    <div className="list">
+      {(activeSection === "dashboard" ? activeGoals : goals).length === 0 && (
+        <p style={{ color: "var(--text-3)", fontSize: 14 }}>
+          Nessun obiettivo trovato.
+        </p>
+      )}
 
-        {goals.map((goal) => (
-          <article
-            className={`goal-item goal-color-${goal.color_key || "neutral"}`}
-            key={goal.id}
-          >
-            <div className="goal-content">
-              <div className="task-top">
-                <h3>{goal.title}</h3>
-                <span className="goal-category">{goal.category}</span>
-              </div>
-
-              <p>{goal.description}</p>
-
-              <div className="goal-meta">
-                <span>📅 Scadenza: {formatDate(goal.deadline)}</span>
-                <span>
-                  📖 {goal.completed_units || 0} / {goal.total_units || 0} capitoli
-                </span>
-              </div>
+      {(activeSection === "dashboard" ? activeGoals : goals).map((goal) => (
+        <article
+          className={`goal-item goal-color-${goal.color_key || "neutral"}`}
+          key={goal.id}
+        >
+          <div className="goal-content">
+            <div className="task-top">
+              <h3>{goal.title}</h3>
+              <span className="goal-category">{goal.category}</span>
             </div>
 
-            <div className="goal-actions">
-              <div className="badge">
-                {STATUS_LABEL[goal.status] ?? goal.status}
-              </div>
+            <p>{goal.description}</p>
 
-              <button
-                className="danger"
-                onClick={() => deleteGoal(goal.id)}
-              >
-                Elimina
-              </button>
+            <div className="goal-meta">
+              <span>📅 Scadenza: {formatDate(goal.deadline)}</span>
+              <span>
+                📖 {goal.completed_units || 0} / {goal.total_units || 0} capitoli
+              </span>
             </div>
-          </article>
-        ))}
-      </div>
-    </section>
-  )}
+          </div>
+
+          <div className="goal-actions">
+            <div className="badge">
+              {STATUS_LABEL[goal.status] ?? goal.status}
+            </div>
+
+            <button
+              className="danger"
+              onClick={() => deleteGoal(goal.id)}
+            >
+              Elimina
+            </button>
+          </div>
+        </article>
+      ))}
+    </div>
+  </section>
+)}
 
   {showTasks && (
     <section className="card tasks-card">
