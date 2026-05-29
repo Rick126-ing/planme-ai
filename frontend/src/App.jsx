@@ -208,6 +208,15 @@ function App() {
       (task) => getLocalDateString(task.task_date) === dateString
     ).length;
   }
+
+  function getGoalById(goalId) {
+  return goals.find((goal) => goal.id === goalId);
+}
+
+function getTaskColorKey(task) {
+  const goal = getGoalById(task.goal_id);
+  return goal?.color_key || "neutral";
+}
  
   return (
     <div className="app">
@@ -274,7 +283,10 @@ function App() {
             )}
  
             {selectedDateTasks.map((task) => (
-              <article className="timeline-item" key={task.id}>
+              <article
+  className={`timeline-item goal-color-${getTaskColorKey(task)}`}
+  key={task.id}
+>
                 <div className="timeline-time">
                   <strong>{formatTime(task.start_time)}</strong>
                   <span>{formatTime(task.end_time)}</span>
@@ -390,7 +402,10 @@ function App() {
             )}
  
             {goals.map((goal) => (
-              <article className="goal-item" key={goal.id}>
+              <article
+  className={`goal-item goal-color-${goal.color_key || "neutral"}`}
+  key={goal.id}
+>
                 <div className="goal-content">
                   <div className="task-top">
                     <h3>{goal.title}</h3>
@@ -448,7 +463,10 @@ function App() {
             )}
  
             {filteredTasks.map((task) => (
-              <article className="task-item" key={task.id}>
+              <article
+  className={`task-item goal-color-${getTaskColorKey(task)}`}
+  key={task.id}
+>
                 <div>
                   <div className="task-top">
                     <h3>{task.title}</h3>

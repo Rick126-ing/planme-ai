@@ -1,6 +1,7 @@
 const pool = require("../config/db");
 const { generatePlannerJson } = require("./openai.service");
 const { normalizePlannerData } = require("../utils/plannerValidator");
+const { getNextGoalColor } = require("../utils/goalColors");
 
 const MONTHS = {
   gennaio: "01",
@@ -85,29 +86,33 @@ const plannerData = normalizePlannerData(rawPlannerData, message);
 const goalData = plannerData.goal;
 const tasksData = plannerData.tasks;
 
+  const colorKey = await getNextGoalColor(pool, user_id);
+
   const goalResult = await pool.query(
     `
     INSERT INTO goals (
-      user_id,
-      title,
-      description,
-      category,
-      deadline,
-      status,
-      total_units,
-      completed_units
-    )
-    VALUES ($1, $2, $3, $4, $5, 'active', $6, 0)
-    RETURNING *
+  user_id,
+  title,
+  description,
+  category,
+  deadline,
+  status,
+  total_units,
+  completed_units,
+  color_key
+)
+VALUES ($1, $2, $3, $4, $5, 'active', $6, 0, $7)
+RETURNING *
     `,
     [
-      user_id,
-      goalData.title,
-      goalData.description || message,
-      goalData.category || "study",
-      goalData.deadline || null,
-      goalData.total_units || tasksData.length,
-    ]
+  user_id,
+  goalData.title,
+  goalData.description || message,
+  goalData.category || "study",
+  goalData.deadline || null,
+  goalData.total_units || tasksData.length,
+  colorKey,
+]
   );
 
   const goal = goalResult.rows[0];
@@ -179,22 +184,25 @@ async function generateMockPlan({ user_id, message }) {
   const totalUnits = extractTotalUnits(message);
   const deadline = extractDeadline(message);
 
+  const colorKey = await getNextGoalColor(pool, user_id);
+
   const goalResult = await pool.query(
     `
     INSERT INTO goals (
-      user_id,
-      title,
-      description,
-      category,
-      deadline,
-      status,
-      total_units,
-      completed_units
-    )
-    VALUES ($1, $2, $3, $4, $5, 'active', $6, 0)
-    RETURNING *
+  user_id,
+  title,
+  description,
+  category,
+  deadline,
+  status,
+  total_units,
+  completed_units,
+  color_key
+)
+VALUES ($1, $2, $3, $4, $5, 'active', $6, 0, $7)
+RETURNING *
     `,
-    [user_id, title, message, "study", deadline, totalUnits]
+    [user_id, title, message, "study", deadline, totalUnits, colorKey]
   );
 
   const goal = goalResult.rows[0];

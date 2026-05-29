@@ -1,4 +1,5 @@
 const pool = require("../config/db");
+const { getNextGoalColor } = require("../utils/goalColors");
 
 async function getGoals(req, res) {
   try {
@@ -13,8 +14,9 @@ async function getGoals(req, res) {
         status,
         total_units,
         completed_units,
-        created_at,
-        updated_at
+color_key,
+created_at,
+updated_at
       FROM goals
       ORDER BY created_at DESC
     `);
@@ -50,29 +52,33 @@ async function createGoal(req, res) {
       });
     }
 
+    const colorKey = await getNextGoalColor(pool, user_id);
+
     const result = await pool.query(
       `
       INSERT INTO goals (
-        user_id,
-        title,
-        description,
-        category,
-        deadline,
-        status,
-        total_units,
-        completed_units
-      )
-      VALUES ($1, $2, $3, $4, $5, 'active', $6, 0)
-      RETURNING *
+  user_id,
+  title,
+  description,
+  category,
+  deadline,
+  status,
+  total_units,
+  completed_units,
+  color_key
+)
+VALUES ($1, $2, $3, $4, $5, 'active', $6, 0, $7)
+RETURNING *
       `,
       [
-        user_id,
-        title,
-        description || "",
-        category || "study",
-        deadline || null,
-        total_units || 0,
-      ]
+  user_id,
+  title,
+  description || "",
+  category || "study",
+  deadline || null,
+  total_units || 0,
+  colorKey,
+]
     );
 
     res.status(201).json({

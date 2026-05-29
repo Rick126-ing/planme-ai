@@ -865,3 +865,124 @@ small {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 999px; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+/* ─── Goal colors ─────────────────────────────────────────── */
+
+.goal-color-red {
+  --goal-color: #f43f5e;
+  --goal-soft: rgba(244, 63, 94, 0.14);
+  --goal-border: rgba(244, 63, 94, 0.35);
+}
+
+.goal-color-yellow {
+  --goal-color: #f59e0b;
+  --goal-soft: rgba(245, 158, 11, 0.14);
+  --goal-border: rgba(245, 158, 11, 0.35);
+}
+
+.goal-color-green {
+  --goal-color: #10b981;
+  --goal-soft: rgba(16, 185, 129, 0.14);
+  --goal-border: rgba(16, 185, 129, 0.35);
+}
+
+.goal-color-blue {
+  --goal-color: #3b82f6;
+  --goal-soft: rgba(59, 130, 246, 0.14);
+  --goal-border: rgba(59, 130, 246, 0.35);
+}
+
+.goal-color-purple {
+  --goal-color: #8b5cf6;
+  --goal-soft: rgba(139, 92, 246, 0.14);
+  --goal-border: rgba(139, 92, 246, 0.35);
+}
+
+.goal-color-cyan {
+  --goal-color: #06b6d4;
+  --goal-soft: rgba(6, 182, 212, 0.14);
+  --goal-border: rgba(6, 182, 212, 0.35);
+}
+
+.goal-color-orange {
+  --goal-color: #fb923c;
+  --goal-soft: rgba(251, 146, 60, 0.14);
+  --goal-border: rgba(251, 146, 60, 0.35);
+}
+
+.goal-color-pink {
+  --goal-color: #ec4899;
+  --goal-soft: rgba(236, 72, 153, 0.14);
+  --goal-border: rgba(236, 72, 153, 0.35);
+}
+
+.goal-color-neutral {
+  --goal-color: var(--accent);
+  --goal-soft: var(--accent-soft);
+  --goal-border: rgba(99, 102, 241, 0.25);
+}
+
+.goal-item,
+.task-item,
+.timeline-item {
+  position: relative;
+}
+
+.goal-item.goal-color-red,
+.goal-item.goal-color-yellow,
+.goal-item.goal-color-green,
+.goal-item.goal-color-blue,
+.goal-item.goal-color-purple,
+.goal-item.goal-color-cyan,
+.goal-item.goal-color-orange,
+.goal-item.goal-color-pink,
+.goal-item.goal-color-neutral,
+.task-item.goal-color-red,
+.task-item.goal-color-yellow,
+.task-item.goal-color-green,
+.task-item.goal-color-blue,
+.task-item.goal-color-purple,
+.task-item.goal-color-cyan,
+.task-item.goal-color-orange,
+.task-item.goal-color-pink,
+.task-item.goal-color-neutral,
+.timeline-item.goal-color-red,
+.timeline-item.goal-color-yellow,
+.timeline-item.goal-color-green,
+.timeline-item.goal-color-blue,
+.timeline-item.goal-color-purple,
+.timeline-item.goal-color-cyan,
+.timeline-item.goal-color-orange,
+.timeline-item.goal-color-pink,
+.timeline-item.goal-color-neutral {
+  border-color: var(--goal-border);
+  background:
+    linear-gradient(90deg, var(--goal-soft), transparent 38%),
+    var(--surface);
+}
+
+.goal-item::before,
+.task-item::before,
+.timeline-item::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  left: 0;
+  width: 4px;
+  border-radius: 999px;
+  background: var(--goal-color, var(--accent));
+}
+
+.timeline-time::before {
+  background: linear-gradient(
+    180deg,
+    var(--goal-color, var(--accent)),
+    rgba(99, 102, 241, 0.2)
+  );
+}
+
+.goal-category {
+  background: var(--goal-soft, var(--gold-soft));
+  color: var(--goal-color, var(--gold));
+  border-color: var(--goal-border, rgba(245,158,11,0.2));
+}
