@@ -172,10 +172,83 @@ async function deleteGoal(req, res) {
     });
   }
 }
+async function updateGoal(req, res) {
+  try {
+    const { id } = req.params;
+
+    const {
+      title,
+      description,
+      category,
+      deadline,
+      status,
+      total_units,
+      completed_units,
+      color_key,
+    } = req.body;
+
+    if (!title) {
+      return res.status(400).json({
+        error: "title è obbligatorio",
+      });
+    }
+
+    const allowedStatuses = ["active", "completed", "paused", "archived"];
+    const safeStatus = allowedStatuses.includes(status) ? status : "active";
+
+    const result = await pool.query(
+      `
+      UPDATE goals
+      SET
+        title = $1,
+        description = $2,
+        category = $3,
+        deadline = $4,
+        status = $5,
+        total_units = $6,
+        completed_units = $7,
+        color_key = $8,
+        updated_at = NOW()
+      WHERE id = $9
+      RETURNING *
+      `,
+      [
+        title,
+        description || "",
+        category || "study",
+        deadline || null,
+        safeStatus,
+        Number(total_units) || 0,
+        Number(completed_units) || 0,
+        color_key || "neutral",
+        id,
+      ]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        error: "Goal non trovato",
+      });
+    }
+
+    res.json({
+      message: "Goal aggiornato correttamente",
+      goal: result.rows[0],
+    });
+  } catch (error) {
+    console.error("Errore updateGoal:", error);
+
+    res.status(500).json({
+      error: "Errore durante l'aggiornamento del goal",
+      detail: error.message,
+    });
+  }
+}
 
 module.exports = {
   getGoals,
   createGoal,
   updateGoalStatus,
+  updateGoal,
   deleteGoal,
 };

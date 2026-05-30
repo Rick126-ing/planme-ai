@@ -77,6 +77,30 @@ function App() {
   const [selectedGoalId, setSelectedGoalId] = useState("all");
   const [selectedDate, setSelectedDate] = useState(getLocalDateString());
   const [activeSection, setActiveSection] = useState("dashboard");
+  const [taskModalOpen, setTaskModalOpen] = useState(false);
+const [editingTask, setEditingTask] = useState(null);
+const [goalModalOpen, setGoalModalOpen] = useState(false);
+const [editingGoal, setEditingGoal] = useState(null);
+const [goalForm, setGoalForm] = useState({
+  title: "",
+  description: "",
+  category: "study",
+  deadline: getLocalDateString(),
+  status: "active",
+  total_units: 0,
+  completed_units: 0,
+  color_key: "neutral",
+});
+const [taskForm, setTaskForm] = useState({
+  title: "",
+  description: "",
+  task_date: getLocalDateString(),
+  start_time: "09:00",
+  end_time: "10:30",
+  type: "personal",
+  priority: "medium",
+  goal_id: "",
+});
  
   async function loadData() {
     try {
@@ -164,6 +188,183 @@ function App() {
       console.error("Errore eliminazione task:", error);
     }
   }
+
+  function openNewTaskModal() {
+  setEditingTask(null);
+  setTaskForm({
+    title: "",
+    description: "",
+    task_date: selectedDate,
+    start_time: "09:00",
+    end_time: "10:30",
+    type: "personal",
+    priority: "medium",
+    goal_id: selectedGoalId === "all" ? "" : selectedGoalId,
+  });
+  setTaskModalOpen(true);
+}
+
+function openEditTaskModal(task) {
+  setEditingTask(task);
+  setTaskForm({
+    title: task.title || "",
+    description: task.description || "",
+    task_date: getLocalDateString(task.task_date),
+    start_time: formatTime(task.start_time),
+    end_time: formatTime(task.end_time),
+    type: task.type || "personal",
+    priority: task.priority || "medium",
+    goal_id: task.goal_id || "",
+  });
+  setTaskModalOpen(true);
+}
+
+function closeTaskModal() {
+  setTaskModalOpen(false);
+  setEditingTask(null);
+}
+
+function updateTaskForm(field, value) {
+  setTaskForm((current) => ({
+    ...current,
+    [field]: value,
+  }));
+}
+
+async function saveTaskForm(event) {
+  event.preventDefault();
+
+  if (!taskForm.title.trim()) {
+    alert("Inserisci un titolo per l'attività.");
+    return;
+  }
+
+  try {
+    const payload = {
+      ...taskForm,
+      goal_id: taskForm.goal_id || null,
+    };
+
+    const url = editingTask
+      ? `${API_BASE}/tasks/${editingTask.id}`
+      : `${API_BASE}/tasks`;
+
+    const method = editingTask ? "PATCH" : "POST";
+
+    const res = await fetch(url, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        ...payload,
+        user_id: TEST_USER_ID,
+      }),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      alert(data.error || "Errore durante il salvataggio dell'attività.");
+      return;
+    }
+
+    closeTaskModal();
+    await loadData();
+  } catch (error) {
+    console.error("Errore salvataggio task:", error);
+    alert("Errore collegamento con il backend.");
+  }
+}
+
+function openNewGoalModal() {
+  setEditingGoal(null);
+  setGoalForm({
+    title: "",
+    description: "",
+    category: "study",
+    deadline: getLocalDateString(),
+    status: "active",
+    total_units: 0,
+    completed_units: 0,
+    color_key: "neutral",
+  });
+  setGoalModalOpen(true);
+}
+
+function openEditGoalModal(goal) {
+  setEditingGoal(goal);
+  setGoalForm({
+    title: goal.title || "",
+    description: goal.description || "",
+    category: goal.category || "study",
+    deadline: goal.deadline ? getLocalDateString(goal.deadline) : getLocalDateString(),
+    status: goal.status || "active",
+    total_units: goal.total_units || 0,
+    completed_units: goal.completed_units || 0,
+    color_key: goal.color_key || "neutral",
+  });
+  setGoalModalOpen(true);
+}
+
+function closeGoalModal() {
+  setGoalModalOpen(false);
+  setEditingGoal(null);
+}
+
+function updateGoalForm(field, value) {
+  setGoalForm((current) => ({
+    ...current,
+    [field]: value,
+  }));
+}
+
+async function saveGoalForm(event) {
+  event.preventDefault();
+
+  if (!goalForm.title.trim()) {
+    alert("Inserisci un titolo per l'obiettivo.");
+    return;
+  }
+
+  try {
+    const payload = {
+      ...goalForm,
+      total_units: Number(goalForm.total_units) || 0,
+      completed_units: Number(goalForm.completed_units) || 0,
+    };
+
+    const url = editingGoal
+      ? `${API_BASE}/goals/${editingGoal.id}`
+      : `${API_BASE}/goals`;
+
+    const method = editingGoal ? "PATCH" : "POST";
+
+    const res = await fetch(url, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        ...payload,
+        user_id: TEST_USER_ID,
+      }),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      alert(data.error || "Errore durante il salvataggio dell'obiettivo.");
+      return;
+    }
+
+    closeGoalModal();
+    await loadData();
+  } catch (error) {
+    console.error("Errore salvataggio goal:", error);
+    alert("Errore collegamento con il backend.");
+  }
+}
  
   async function deleteGoal(id) {
     try {
@@ -271,9 +472,12 @@ const showCalendar =
   activeSection === "dashboard" || activeSection === "calendar";
 
 const showStats =
-  activeSection === "dashboard" || activeSection === "planner";
+  activeSection === "dashboard";
 
 const showPlanner = activeSection === "planner";
+
+const showPlannerContext =
+  activeSection === "planner";
 
 const showGoals =
   activeSection === "dashboard" || activeSection === "goals";
@@ -286,6 +490,18 @@ const showDailyActivities =
 
 const showFeatures =
   activeSection === "features";
+
+const showWhiteboard =
+  activeSection === "whiteboard";
+
+const showLessonTest =
+  activeSection === "lesson-test";
+
+const showStudyProgram =
+  activeSection === "study-program";
+
+const showMaterials =
+  activeSection === "materials";
 
 const showSettings =
   activeSection === "settings";
@@ -343,6 +559,8 @@ const showSettings =
   className={
     activeSection === "calendar"
       ? "layout calendar-page-layout"
+      : activeSection === "planner"
+      ? "layout planner-page-layout"
       : "layout"
   }
 >
@@ -372,12 +590,16 @@ const showSettings =
       </div>
 
       <div className="calendar-actions">
-        <button className="secondary" onClick={goToToday}>
-          Oggi
-        </button>
+  <button className="secondary" onClick={goToToday}>
+    Oggi
+  </button>
 
-        <span>{selectedDateTasks.length} attività</span>
-      </div>
+  <button onClick={openNewTaskModal}>
+    + Aggiungi attività
+  </button>
+
+  <span>{selectedDateTasks.length} attività</span>
+</div>
 
       <div className="week-strip">
         {weekDays.map((day) => {
@@ -458,6 +680,12 @@ const showSettings =
                     → Salta
                   </button>
                 )}
+                <button
+  className="secondary"
+  onClick={() => openEditTaskModal(task)}
+>
+  Modifica
+</button>
               </div>
             </div>
           </article>
@@ -583,9 +811,108 @@ const showSettings =
     </section>
   )}
 
+  {showPlannerContext && (
+  <aside className="card planner-context-card">
+    <div className="section-header">
+      <div>
+        <h2>Contesto planner</h2>
+        <p className="section-text">
+          Dati utili per generare un piano più preciso.
+        </p>
+      </div>
+    </div>
+
+    <div className="planner-context-grid">
+      <div className="planner-context-stat">
+        <span>{goals.length}</span>
+        <p>Obiettivi</p>
+      </div>
+
+      <div className="planner-context-stat">
+        <span>{todoTasks}</span>
+        <p>Task da fare</p>
+      </div>
+
+      <div className="planner-context-stat">
+        <span>{completedTasks}</span>
+        <p>Completate</p>
+      </div>
+
+      <div className="planner-context-stat">
+        <span>{formatDate(selectedDate)}</span>
+        <p>Giorno selezionato</p>
+      </div>
+    </div>
+
+    <div className="prompt-suggestions">
+      <h3>Suggerimenti prompt</h3>
+
+      <button
+        className="prompt-chip"
+        onClick={() =>
+          setMessage(
+            "Ho un esame di fisiologia il 10 luglio e devo studiare 18 capitoli. Posso studiare 2 ore al giorno e voglio lasciare libera la domenica."
+          )
+        }
+      >
+        Piano per un esame
+      </button>
+
+      <button
+        className="prompt-chip"
+        onClick={() =>
+          setMessage(
+            "Ripianifica le attività saltate e distribuiscile nei prossimi giorni senza sovraccaricare la giornata."
+          )
+        }
+      >
+        Ripianifica arretrati
+      </button>
+
+      <button
+        className="prompt-chip"
+        onClick={() =>
+          setMessage(
+            "Crea una routine settimanale con studio, allenamento e pause, mantenendo il weekend più leggero."
+          )
+        }
+      >
+        Routine settimanale
+      </button>
+    </div>
+
+    <div className="planner-actions-panel">
+      <h3>Azioni rapide</h3>
+
+      <button onClick={generatePlan} disabled={loading || !message.trim()}>
+        ✦ Genera piano
+      </button>
+
+      <button
+        className="secondary"
+        onClick={reschedulePlan}
+        disabled={loading}
+      >
+        ↺ Ripianifica saltate
+      </button>
+    </div>
+  </aside>
+)}
+
   {showGoals && (
   <section className="card goals-card">
-    <h2>{activeSection === "dashboard" ? "Obiettivi attivi" : "Obiettivi"}</h2>
+  <div className="section-header">
+    <div>
+      <h2>{activeSection === "dashboard" ? "Obiettivi attivi" : "Obiettivi"}</h2>
+      <p className="section-text">
+        Gestisci manualmente gli obiettivi e monitora l'avanzamento.
+      </p>
+    </div>
+
+    <button onClick={openNewGoalModal}>
+      + Nuovo obiettivo
+    </button>
+  </div>
 
     <div className="list">
       {(activeSection === "dashboard" ? activeGoals : goals).length === 0 && (
@@ -616,17 +943,24 @@ const showSettings =
           </div>
 
           <div className="goal-actions">
-            <div className="badge">
-              {STATUS_LABEL[goal.status] ?? goal.status}
-            </div>
+  <div className="badge">
+    {STATUS_LABEL[goal.status] ?? goal.status}
+  </div>
 
-            <button
-              className="danger"
-              onClick={() => deleteGoal(goal.id)}
-            >
-              Elimina
-            </button>
-          </div>
+  <button
+    className="secondary"
+    onClick={() => openEditGoalModal(goal)}
+  >
+    Modifica
+  </button>
+
+  <button
+    className="danger"
+    onClick={() => deleteGoal(goal.id)}
+  >
+    Elimina
+  </button>
+</div>
         </article>
       ))}
     </div>
@@ -710,6 +1044,13 @@ const showSettings =
               )}
 
               <button
+  className="secondary"
+  onClick={() => openEditTaskModal(task)}
+>
+  Modifica
+</button>
+
+              <button
                 className="danger"
                 onClick={() => deleteTask(task.id)}
               >
@@ -723,63 +1064,214 @@ const showSettings =
   )}
 
   {showFeatures && (
-    <section className="card features-card">
-      <div className="section-header">
+  <section className="card features-card">
+    <div className="section-header">
+      <div>
+        <h2>Funzionalità</h2>
+        <p className="section-text">
+          Accedi agli strumenti principali di PlanMe AI per studiare, creare lezioni,
+          generare test e organizzare materiali.
+        </p>
+      </div>
+    </div>
+
+    <div className="features-grid">
+      <article className="feature-item">
+        <div className="feature-icon">✍</div>
+
         <div>
-          <h2>Funzionalità</h2>
-          <p className="section-text">
-            Pannello delle funzionalità che verranno implementate nelle prossime versioni.
+          <h3>Lavagna IA</h3>
+          <p>
+            Risolvi esercizi, correggi risposte e ricevi spiegazioni passo passo.
           </p>
+
+          <button
+            className="secondary"
+            onClick={() => setActiveSection("whiteboard")}
+          >
+            Apri
+          </button>
         </div>
+      </article>
+
+      <article className="feature-item">
+        <div className="feature-icon">▤</div>
+
+        <div>
+          <h3>Lezione + Test IA</h3>
+          <p>
+            Genera lezioni, quiz e simulazioni partendo da un argomento o da materiale caricato.
+          </p>
+
+          <button
+            className="secondary"
+            onClick={() => setActiveSection("lesson-test")}
+          >
+            Apri
+          </button>
+        </div>
+      </article>
+
+      <article className="feature-item">
+        <div className="feature-icon">◫</div>
+
+        <div>
+          <h3>Programma di studio</h3>
+          <p>
+            Scrivi o carica il programma dell’esame per creare piani più precisi.
+          </p>
+
+          <button
+            className="secondary"
+            onClick={() => setActiveSection("study-program")}
+          >
+            Apri
+          </button>
+        </div>
+      </article>
+
+      <article className="feature-item">
+        <div className="feature-icon">◎</div>
+
+        <div>
+          <h3>Materiali</h3>
+          <p>
+            Organizza appunti, PDF, testi e risorse collegabili agli obiettivi.
+          </p>
+
+          <button
+            className="secondary"
+            onClick={() => setActiveSection("materials")}
+          >
+            Apri
+          </button>
+        </div>
+      </article>
+    </div>
+  </section>
+)}
+
+{showWhiteboard && (
+  <section className="card feature-detail-card">
+    <button
+      className="secondary back-button"
+      onClick={() => setActiveSection("features")}
+    >
+      ← Torna alle funzionalità
+    </button>
+
+    <div className="feature-detail-header">
+      <div className="feature-icon large">✍</div>
+
+      <div>
+        <h2>Lavagna IA</h2>
+        <p>
+          Area dedicata alla risoluzione di esercizi, alla correzione delle risposte
+          e alla spiegazione passo passo dei passaggi.
+        </p>
       </div>
+    </div>
 
-      <div className="features-grid">
-        <article className="feature-item">
-          <div className="feature-icon">✍</div>
-          <div>
-            <h3>Lavagna IA</h3>
-            <p>
-              Risolvi esercizi, correggi risposte e ricevi spiegazioni passo passo.
-            </p>
-            <span>Prossimamente</span>
-          </div>
-        </article>
+    <div className="placeholder-panel">
+      <h3>Modulo Lavagna IA</h3>
+      <p>
+        Qui verrà integrata l’interfaccia per scrivere esercizi, caricare immagini
+        o testi e ricevere una spiegazione guidata dall’IA.
+      </p>
+    </div>
+  </section>
+)}
 
-        <article className="feature-item">
-          <div className="feature-icon">▤</div>
-          <div>
-            <h3>Lezione + Test IA</h3>
-            <p>
-              Genera lezioni, quiz e simulazioni partendo da un argomento o da materiale caricato.
-            </p>
-            <span>Prossimamente</span>
-          </div>
-        </article>
+{showLessonTest && (
+  <section className="card feature-detail-card">
+    <button
+      className="secondary back-button"
+      onClick={() => setActiveSection("features")}
+    >
+      ← Torna alle funzionalità
+    </button>
 
-        <article className="feature-item">
-          <div className="feature-icon">◫</div>
-          <div>
-            <h3>Programma di studio</h3>
-            <p>
-              Scrivi o carica il programma dell'esame per creare piani più precisi.
-            </p>
-            <span>In pianificazione</span>
-          </div>
-        </article>
+    <div className="feature-detail-header">
+      <div className="feature-icon large">▤</div>
 
-        <article className="feature-item">
-          <div className="feature-icon">◎</div>
-          <div>
-            <h3>Materiali</h3>
-            <p>
-              Organizza appunti, PDF, testi e risorse collegabili agli obiettivi.
-            </p>
-            <span>Prossimamente</span>
-          </div>
-        </article>
+      <div>
+        <h2>Lezione + Test IA</h2>
+        <p>
+          Area dedicata alla generazione di lezioni, quiz, domande di verifica
+          e simulazioni d’esame.
+        </p>
       </div>
-    </section>
-  )}
+    </div>
+
+    <div className="placeholder-panel">
+      <h3>Modulo Lezione + Test IA</h3>
+      <p>
+        Qui verrà integrata la possibilità di inserire un argomento o un materiale
+        e generare automaticamente una lezione strutturata con test finale.
+      </p>
+    </div>
+  </section>
+)}
+
+{showStudyProgram && (
+  <section className="card feature-detail-card">
+    <button
+      className="secondary back-button"
+      onClick={() => setActiveSection("features")}
+    >
+      ← Torna alle funzionalità
+    </button>
+
+    <div className="feature-detail-header">
+      <div className="feature-icon large">◫</div>
+
+      <div>
+        <h2>Programma di studio</h2>
+        <p>
+          Area dedicata alla gestione del programma d’esame e degli argomenti da studiare.
+        </p>
+      </div>
+    </div>
+
+    <div className="placeholder-panel">
+      <h3>Modulo Programma di studio</h3>
+      <p>
+        Qui verrà integrata la possibilità di scrivere o caricare il programma
+        e collegarlo agli obiettivi e alla pianificazione.
+      </p>
+    </div>
+  </section>
+)}
+
+{showMaterials && (
+  <section className="card feature-detail-card">
+    <button
+      className="secondary back-button"
+      onClick={() => setActiveSection("features")}
+    >
+      ← Torna alle funzionalità
+    </button>
+
+    <div className="feature-detail-header">
+      <div className="feature-icon large">◎</div>
+
+      <div>
+        <h2>Materiali</h2>
+        <p>
+          Area dedicata alla gestione di appunti, PDF, testi e risorse collegate agli obiettivi.
+        </p>
+      </div>
+    </div>
+
+    <div className="placeholder-panel">
+      <h3>Modulo Materiali</h3>
+      <p>
+        Qui verrà integrato l’archivio dei materiali di studio, con collegamento
+        alle materie, agli obiettivi e alle attività.
+      </p>
+    </div>
+  </section>
+)}
 
   {showSettings && (
     <section className="card settings-card">
@@ -811,6 +1303,258 @@ const showSettings =
     </section>
   )}
       </main>
+      {taskModalOpen && (
+  <div className="modal-backdrop">
+    <div className="task-modal">
+      <div className="modal-header">
+        <div>
+          <h2>{editingTask ? "Modifica attività" : "Nuova attività"}</h2>
+          <p>
+            {editingTask
+              ? "Aggiorna i dettagli dell'attività selezionata."
+              : "Aggiungi una nuova attività al calendario."}
+          </p>
+        </div>
+
+        <button className="secondary modal-close" onClick={closeTaskModal}>
+        </button>
+      </div>
+
+      <form className="task-form" onSubmit={saveTaskForm}>
+        <label>
+          Titolo
+          <input
+            value={taskForm.title}
+            onChange={(e) => updateTaskForm("title", e.target.value)}
+            placeholder="Es. Studiare capitolo 1"
+          />
+        </label>
+
+        <label>
+          Descrizione
+          <textarea
+            value={taskForm.description}
+            onChange={(e) => updateTaskForm("description", e.target.value)}
+            placeholder="Note o dettagli dell'attività"
+          />
+        </label>
+
+        <div className="form-grid">
+          <label>
+            Data
+            <input
+              type="date"
+              value={taskForm.task_date}
+              onChange={(e) => updateTaskForm("task_date", e.target.value)}
+            />
+          </label>
+
+          <label>
+            Inizio
+            <input
+              type="time"
+              value={taskForm.start_time}
+              onChange={(e) => updateTaskForm("start_time", e.target.value)}
+            />
+          </label>
+
+          <label>
+            Fine
+            <input
+              type="time"
+              value={taskForm.end_time}
+              onChange={(e) => updateTaskForm("end_time", e.target.value)}
+            />
+          </label>
+        </div>
+
+        <div className="form-grid">
+          <label>
+            Tipo
+            <select
+              value={taskForm.type}
+              onChange={(e) => updateTaskForm("type", e.target.value)}
+            >
+              <option value="study">Studio</option>
+              <option value="review">Ripasso</option>
+              <option value="simulation">Simulazione</option>
+              <option value="sport">Sport</option>
+              <option value="work">Lavoro</option>
+              <option value="lesson">Lezione</option>
+              <option value="break">Pausa</option>
+              <option value="reminder">Promemoria</option>
+              <option value="personal">Personale</option>
+            </select>
+          </label>
+
+          <label>
+            Priorità
+            <select
+              value={taskForm.priority}
+              onChange={(e) => updateTaskForm("priority", e.target.value)}
+            >
+              <option value="low">Bassa</option>
+              <option value="medium">Media</option>
+              <option value="high">Alta</option>
+            </select>
+          </label>
+
+          <label>
+            Obiettivo
+            <select
+              value={taskForm.goal_id}
+              onChange={(e) => updateTaskForm("goal_id", e.target.value)}
+            >
+              <option value="">Nessun obiettivo</option>
+              {goals.map((goal) => (
+                <option key={goal.id} value={goal.id}>
+                  {goal.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="modal-actions">
+          <button type="button" className="secondary" onClick={closeTaskModal}>
+            Annulla
+          </button>
+
+          <button type="submit">
+            {editingTask ? "Salva modifiche" : "Crea attività"}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+)}
+{goalModalOpen && (
+  <div className="modal-backdrop">
+    <div className="task-modal">
+      <div className="modal-header">
+        <div>
+          <h2>{editingGoal ? "Modifica obiettivo" : "Nuovo obiettivo"}</h2>
+          <p>
+            {editingGoal
+              ? "Aggiorna i dettagli dell'obiettivo selezionato."
+              : "Crea manualmente un nuovo obiettivo o materia."}
+          </p>
+        </div>
+
+        <button className="secondary modal-close" onClick={closeGoalModal}>
+          ×
+        </button>
+      </div>
+
+      <form className="task-form" onSubmit={saveGoalForm}>
+        <label>
+          Titolo
+          <input
+            value={goalForm.title}
+            onChange={(e) => updateGoalForm("title", e.target.value)}
+            placeholder="Es. Esame di Fisiologia"
+          />
+        </label>
+
+        <label>
+          Descrizione
+          <textarea
+            value={goalForm.description}
+            onChange={(e) => updateGoalForm("description", e.target.value)}
+            placeholder="Descrizione o note sull'obiettivo"
+          />
+        </label>
+
+        <div className="form-grid">
+          <label>
+            Categoria
+            <select
+              value={goalForm.category}
+              onChange={(e) => updateGoalForm("category", e.target.value)}
+            >
+              <option value="study">Studio</option>
+              <option value="work">Lavoro</option>
+              <option value="sport">Sport</option>
+              <option value="personal">Personale</option>
+            </select>
+          </label>
+
+          <label>
+            Scadenza
+            <input
+              type="date"
+              value={goalForm.deadline}
+              onChange={(e) => updateGoalForm("deadline", e.target.value)}
+            />
+          </label>
+
+          <label>
+            Stato
+            <select
+              value={goalForm.status}
+              onChange={(e) => updateGoalForm("status", e.target.value)}
+            >
+              <option value="active">Attivo</option>
+              <option value="completed">Completato</option>
+              <option value="paused">In pausa</option>
+              <option value="archived">Archiviato</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="form-grid">
+          <label>
+            Unità totali
+            <input
+              type="number"
+              min="0"
+              value={goalForm.total_units}
+              onChange={(e) => updateGoalForm("total_units", e.target.value)}
+            />
+          </label>
+
+          <label>
+            Unità completate
+            <input
+              type="number"
+              min="0"
+              value={goalForm.completed_units}
+              onChange={(e) => updateGoalForm("completed_units", e.target.value)}
+            />
+          </label>
+
+          <label>
+            Colore
+            <select
+              value={goalForm.color_key}
+              onChange={(e) => updateGoalForm("color_key", e.target.value)}
+            >
+              <option value="neutral">Neutro</option>
+              <option value="red">Rosso</option>
+              <option value="yellow">Giallo</option>
+              <option value="green">Verde</option>
+              <option value="blue">Blu</option>
+              <option value="purple">Viola</option>
+              <option value="cyan">Azzurro</option>
+              <option value="orange">Arancione</option>
+              <option value="pink">Rosa</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="modal-actions">
+          <button type="button" className="secondary" onClick={closeGoalModal}>
+            Annulla
+          </button>
+
+          <button type="submit">
+            {editingGoal ? "Salva modifiche" : "Crea obiettivo"}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+)}
     </div>
   </div>
 );

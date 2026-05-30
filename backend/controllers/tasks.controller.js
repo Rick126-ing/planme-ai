@@ -236,9 +236,99 @@ async function deleteTask(req, res) {
   }
 }
 
+async function updateTask(req, res) {
+  try {
+    const { id } = req.params;
+
+    const {
+      goal_id,
+      title,
+      description,
+      task_date,
+      start_time,
+      end_time,
+      type,
+      priority,
+    } = req.body;
+
+    if (!title || !task_date) {
+      return res.status(400).json({
+        error: "title e task_date sono obbligatori",
+      });
+    }
+
+    const allowedTypes = [
+      "study",
+      "review",
+      "simulation",
+      "sport",
+      "work",
+      "lesson",
+      "break",
+      "reminder",
+      "personal",
+    ];
+
+    const allowedPriorities = ["low", "medium", "high"];
+
+    const safeType = allowedTypes.includes(type) ? type : "personal";
+    const safePriority = allowedPriorities.includes(priority)
+      ? priority
+      : "medium";
+
+    const result = await pool.query(
+      `
+      UPDATE tasks
+      SET
+        goal_id = $1,
+        title = $2,
+        description = $3,
+        task_date = $4,
+        start_time = $5,
+        end_time = $6,
+        type = $7,
+        priority = $8,
+        updated_at = NOW()
+      WHERE id = $9
+      RETURNING *
+      `,
+      [
+        goal_id || null,
+        title,
+        description || "",
+        task_date,
+        start_time || null,
+        end_time || null,
+        safeType,
+        safePriority,
+        id,
+      ]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        error: "Task non trovata",
+      });
+    }
+
+    res.json({
+      message: "Task aggiornata correttamente",
+      task: result.rows[0],
+    });
+  } catch (error) {
+    console.error("Errore updateTask:", error);
+
+    res.status(500).json({
+      error: "Errore durante l'aggiornamento della task",
+      detail: error.message,
+    });
+  }
+}
+
 module.exports = {
   getTasks,
   createTask,
   updateTaskStatus,
+  updateTask,
   deleteTask,
 };
