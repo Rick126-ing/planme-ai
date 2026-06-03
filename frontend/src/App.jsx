@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./App.css";
  
 const API_BASE = "http://localhost:3000/api";
@@ -81,6 +81,18 @@ function App() {
 const [editingTask, setEditingTask] = useState(null);
 const [goalModalOpen, setGoalModalOpen] = useState(false);
 const [editingGoal, setEditingGoal] = useState(null);
+const [whiteboardContent, setWhiteboardContent] = useState("");
+const [whiteboardSubject, setWhiteboardSubject] = useState("");
+const [whiteboardGoalId, setWhiteboardGoalId] = useState("");
+const [whiteboardLoading, setWhiteboardLoading] = useState(false);
+
+const whiteboardCanvasRef = useRef(null);
+const hasWhiteboardDrawingRef = useRef(false);
+const [whiteboardTool, setWhiteboardTool] = useState("text");
+const [isDrawing, setIsDrawing] = useState(false);
+const [penColor, setPenColor] = useState("#E8EAFF");
+const [penSize, setPenSize] = useState(4);
+const [hasWhiteboardDrawing, setHasWhiteboardDrawing] = useState(false);
 const [goalForm, setGoalForm] = useState({
   title: "",
   description: "",
@@ -116,6 +128,297 @@ const [taskForm, setTaskForm] = useState({
       console.error("Errore caricamento dati:", error);
     }
   }
+
+  async function runWhiteboardAI(mode) {
+  const canvas = whiteboardCanvasRef.current;
+
+  if (canvas && canvas.dataset.ready !== "true") {
+    setupWhiteboardCanvas();
+  }
+
+  const imageData =
+    canvas && hasWhiteboardDrawingRef.current
+      ? canvas.toDataURL("image/png")
+      : null;
+
+  console.log("Lavagna payload:", {
+    hasText: Boolean(whiteboardContent.trim()),
+    hasWhiteboardDrawing,
+    hasWhiteboardDrawingRef: hasWhiteboardDrawingRef.current,
+    hasImage: Boolean(imageData),
+  });
+
+  if (!whiteboardContent.trim() && !imageData) {
+    alert("Scrivi o disegna prima qualcosa nella lavagna.");
+    return;
+  }
+
+  const selectedGoal = goals.find((goal) => goal.id === whiteboardGoalId);
+
+  const subject =
+    whiteboardSubject.trim() ||
+    selectedGoal?.title ||
+    "Materia non specificata";
+
+  try {
+    setWhiteboardLoading(true);
+
+    const res = await fetch(`${API_BASE}/whiteboard/solve`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        input: whiteboardContent,
+        subject,
+        mode,
+        imageData,
+      }),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      console.error("Errore Lavagna IA:", data);
+      alert(
+        data.error ||
+          data.detail ||
+          "Errore durante l'elaborazione della Lavagna IA."
+      );
+      return;
+    }
+
+    const modeTitle = {
+      solve: "Soluzione IA",
+      correct: "Correzione IA",
+      explain: "Spiegazione IA",
+    };
+
+    const aiBlock = `
+
+
+────────────────────────────────
+${modeTitle[mode] || "Intervento IA"}
+Materia/contesto: ${subject}
+Origine: ${imageData ? "lavagna a penna + testo" : "testo"}
+────────────────────────────────
+
+${data.result}
+`;
+
+    if (imageData) {
+      drawAiAnswerOnCanvas({
+        title: modeTitle[mode] || "Intervento IA",
+        subject,
+        text: data.result,
+      });
+
+      setWhiteboardTool("pen");
+    } else {
+      setWhiteboardTool("text");
+      setWhiteboardContent((current) => `${current}${aiBlock}`);
+    }
+  } catch (error) {
+    console.error("Errore Lavagna IA:", error);
+    alert("Errore collegamento con il backend.");
+  } finally {
+    setWhiteboardLoading(false);
+  }
+}
+
+function setupWhiteboardCanvas() {
+  const canvas = whiteboardCanvasRef.current;
+
+  if (!canvas) return;
+
+  // Se il canvas è già inizializzato, non lo tocchiamo.
+  // Così non cancelliamo i disegni passando da Penna a Gomma.
+  if (canvas.dataset.ready === "true") return;
+
+  const rect = canvas.getBoundingClientRect();
+
+  if (!rect.width || !rect.height) return;
+
+  const dpr = window.devicePixelRatio || 1;
+
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  canvas.dataset.ready = "true";
+}
+
+function getCanvasPoint(event) {
+  const canvas = whiteboardCanvasRef.current;
+  const rect = canvas.getBoundingClientRect();
+
+  return {
+    x: event.clientX - rect.left,
+    y: event.clientY - rect.top,
+  };
+}
+
+function startDrawing(event) {
+  if (whiteboardTool !== "pen" && whiteboardTool !== "eraser") return;
+
+  event.preventDefault();
+
+  const canvas = whiteboardCanvasRef.current;
+  const ctx = canvas.getContext("2d");
+  const point = getCanvasPoint(event);
+
+  ctx.beginPath();
+  ctx.moveTo(point.x, point.y);
+
+  setIsDrawing(true);
+  hasWhiteboardDrawingRef.current = true;
+setHasWhiteboardDrawing(true);
+}
+
+function drawOnWhiteboard(event) {
+  if (!isDrawing) return;
+  if (whiteboardTool !== "pen" && whiteboardTool !== "eraser") return;
+
+  event.preventDefault();
+
+  const canvas = whiteboardCanvasRef.current;
+  const ctx = canvas.getContext("2d");
+  const point = getCanvasPoint(event);
+
+  if (whiteboardTool === "eraser") {
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.lineWidth = penSize * 3;
+  } else {
+    ctx.globalCompositeOperation = "source-over";
+    ctx.strokeStyle = penColor;
+    ctx.lineWidth = penSize;
+  }
+
+  ctx.lineTo(point.x, point.y);
+  ctx.stroke();
+  hasWhiteboardDrawingRef.current = true;
+setHasWhiteboardDrawing(true);
+}
+
+function stopDrawing() {
+  if (!isDrawing) return;
+
+  const canvas = whiteboardCanvasRef.current;
+  const ctx = canvas.getContext("2d");
+
+  ctx.closePath();
+  ctx.globalCompositeOperation = "source-over";
+  setIsDrawing(false);
+}
+
+function clearWhiteboardDrawing() {
+  const confirmed = window.confirm("Vuoi cancellare il disegno dalla lavagna?");
+
+  if (!confirmed) return;
+
+  const canvas = whiteboardCanvasRef.current;
+  const ctx = canvas.getContext("2d");
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  hasWhiteboardDrawingRef.current = false;
+setHasWhiteboardDrawing(false);
+  canvas.dataset.ready = "false";
+  setTimeout(setupWhiteboardCanvas, 80);
+}
+
+function wrapCanvasText(ctx, text, maxWidth) {
+  const words = text.split(/\s+/);
+  const lines = [];
+  let currentLine = "";
+
+  words.forEach((word) => {
+    const testLine = currentLine ? `${currentLine} ${word}` : word;
+    const metrics = ctx.measureText(testLine);
+
+    if (metrics.width > maxWidth && currentLine) {
+      lines.push(currentLine);
+      currentLine = word;
+    } else {
+      currentLine = testLine;
+    }
+  });
+
+  if (currentLine) {
+    lines.push(currentLine);
+  }
+
+  return lines;
+}
+
+function drawAiAnswerOnCanvas({ title, subject, text }) {
+  const canvas = whiteboardCanvasRef.current;
+
+  if (!canvas) return;
+
+  setupWhiteboardCanvas();
+
+  const ctx = canvas.getContext("2d");
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+
+  const padding = 22;
+  const panelX = 18;
+  const panelY = Math.round(height * 0.54);
+  const panelWidth = width - 36;
+  const panelHeight = height - panelY - 18;
+
+  ctx.save();
+
+  ctx.globalCompositeOperation = "source-over";
+
+  // Riquadro risposta IA
+  ctx.fillStyle = "rgba(12, 16, 32, 0.92)";
+  ctx.strokeStyle = "rgba(232, 234, 255, 0.22)";
+  ctx.lineWidth = 1;
+
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, panelWidth, panelHeight, 18);
+  ctx.fill();
+  ctx.stroke();
+
+  // Titolo
+  ctx.fillStyle = "#E8EAFF";
+  ctx.font = "700 18px Figtree, Arial, sans-serif";
+  ctx.fillText(title, panelX + padding, panelY + 36);
+
+  // Materia
+  ctx.fillStyle = "rgba(232, 234, 255, 0.68)";
+  ctx.font = "600 13px Figtree, Arial, sans-serif";
+  ctx.fillText(`Materia/contesto: ${subject}`, panelX + padding, panelY + 58);
+
+  // Testo risposta
+  ctx.fillStyle = "#F4F6FF";
+  ctx.font = "500 15px Figtree, Arial, sans-serif";
+
+  const maxTextWidth = panelWidth - padding * 2;
+  const lines = wrapCanvasText(ctx, text, maxTextWidth);
+
+  let y = panelY + 90;
+  const lineHeight = 24;
+  const maxY = panelY + panelHeight - 24;
+
+  for (const line of lines) {
+    if (y > maxY) {
+      ctx.fillStyle = "rgba(232, 234, 255, 0.7)";
+      ctx.fillText("... risposta troppo lunga, continua in modalità testo.", panelX + padding, maxY);
+      break;
+    }
+
+    ctx.fillText(line, panelX + padding, y);
+    y += lineHeight;
+  }
+
+  ctx.restore();
+}
  
   async function generatePlan() {
     if (!message.trim()) return;
@@ -367,17 +670,30 @@ async function saveGoalForm(event) {
 }
  
   async function deleteGoal(id) {
-    try {
-      const res = await fetch(`${API_BASE}/goals/${id}`, { method: "DELETE" });
-      if (!res.ok && res.status !== 404) {
-        const data = await res.json();
-        console.error("Errore eliminazione goal:", data);
-      }
-      await loadData();
-    } catch (error) {
-      console.error("Errore eliminazione goal:", error);
+  const confirmed = window.confirm(
+    "Vuoi eliminare questo obiettivo? Verranno eliminate anche tutte le attività collegate."
+  );
+
+  if (!confirmed) return;
+
+  try {
+    const res = await fetch(`${API_BASE}/goals/${id}`, {
+      method: "DELETE",
+    });
+
+    if (!res.ok && res.status !== 404) {
+      const data = await res.json();
+      console.error("Errore eliminazione goal:", data);
+      alert(data.error || "Errore durante l'eliminazione dell'obiettivo.");
+      return;
     }
+
+    await loadData();
+  } catch (error) {
+    console.error("Errore eliminazione goal:", error);
+    alert("Errore collegamento con il backend.");
   }
+}
  
   function changeSelectedDate(days) {
     setSelectedDate((currentDate) => addDaysToDateString(currentDate, days));
@@ -390,6 +706,21 @@ async function saveGoalForm(event) {
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+  if (activeSection !== "whiteboard") return;
+
+  const timer = setTimeout(() => {
+    setupWhiteboardCanvas();
+  }, 80);
+
+  window.addEventListener("resize", setupWhiteboardCanvas);
+
+  return () => {
+    clearTimeout(timer);
+    window.removeEventListener("resize", setupWhiteboardCanvas);
+  };
+}, [activeSection]);
  
   const filteredTasks =
     selectedGoalId === "all"
@@ -1152,7 +1483,7 @@ const showSettings =
 )}
 
 {showWhiteboard && (
-  <section className="card feature-detail-card">
+  <section className="card feature-detail-card whiteboard-card">
     <button
       className="secondary back-button"
       onClick={() => setActiveSection("features")}
@@ -1166,22 +1497,205 @@ const showSettings =
       <div>
         <h2>Lavagna IA</h2>
         <p>
-          Area dedicata alla risoluzione di esercizi, alla correzione delle risposte
-          e alla spiegazione passo passo dei passaggi.
+          Scrivi esercizi, risposte o appunti direttamente nella lavagna.
+          L’IA interviene nella stessa area aggiungendo soluzione, correzione o spiegazione.
         </p>
       </div>
     </div>
 
-    <div className="placeholder-panel">
-      <h3>Modulo Lavagna IA</h3>
-      <p>
-        Qui verrà integrata l’interfaccia per scrivere esercizi, caricare immagini
-        o testi e ricevere una spiegazione guidata dall’IA.
-      </p>
+    <div className="whiteboard-toolbar">
+      <label>
+        Obiettivo associato
+        <select
+          value={whiteboardGoalId}
+          onChange={(e) => {
+            const goalId = e.target.value;
+            const goal = goals.find((item) => item.id === goalId);
+
+            setWhiteboardGoalId(goalId);
+
+            if (goal && !whiteboardSubject.trim()) {
+              setWhiteboardSubject(goal.title);
+            }
+          }}
+        >
+          <option value="">Nessun obiettivo</option>
+
+          {goals.map((goal) => (
+            <option key={goal.id} value={goal.id}>
+              {goal.title}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label>
+        Materia / contesto
+        <input
+          value={whiteboardSubject}
+          onChange={(e) => setWhiteboardSubject(e.target.value)}
+          placeholder="Es. Fisica, Patologia, Matematica..."
+        />
+      </label>
+    </div>
+
+    <div className="whiteboard-tools">
+  <div className="tool-switch">
+  <button
+    type="button"
+    className={whiteboardTool === "text" ? "tool-button active" : "tool-button"}
+    onClick={() => setWhiteboardTool("text")}
+  >
+    Testo
+  </button>
+
+  <button
+  type="button"
+  className={whiteboardTool === "pen" ? "tool-button active" : "tool-button"}
+  onClick={() => {
+    setWhiteboardTool("pen");
+    setTimeout(setupWhiteboardCanvas, 80);
+  }}
+>
+  Penna
+</button>
+
+  <button
+    type="button"
+    className={whiteboardTool === "eraser" ? "tool-button active" : "tool-button"}
+    onClick={() => setWhiteboardTool("eraser")}
+  >
+    Gomma
+  </button>
+</div>
+
+  {(whiteboardTool === "pen" || whiteboardTool === "eraser") && (
+  <div className="pen-controls">
+      {whiteboardTool === "pen" && (
+  <label>
+    Colore
+    <input
+      type="color"
+      value={penColor}
+      onChange={(e) => setPenColor(e.target.value)}
+    />
+  </label>
+)}
+
+      <label>
+  {whiteboardTool === "eraser" ? "Dimensione gomma" : "Spessore"}
+  <input
+    type="range"
+    min="1"
+    max="16"
+    value={penSize}
+    onChange={(e) => setPenSize(Number(e.target.value))}
+  />
+</label>
+
+      <button
+        type="button"
+        className="warning"
+        onClick={clearWhiteboardDrawing}
+      >
+        Cancella disegno
+      </button>
+    </div>
+  )}
+</div>
+
+<div className="whiteboard-surface-wrap">
+  {whiteboardTool === "text" ? (
+    <textarea
+      className="whiteboard-surface"
+      value={whiteboardContent}
+      onChange={(e) => setWhiteboardContent(e.target.value)}
+      placeholder={`Scrivi qui il testo, l'esercizio o il tuo svolgimento...
+
+Esempio:
+Esercizio:
+Calcola ...
+
+Mio svolgimento:
+...
+
+Poi clicca Risolvi, Correggi o Spiega.`}
+    />
+  ) : (
+    <canvas
+      ref={whiteboardCanvasRef}
+      className="whiteboard-canvas"
+      onPointerDown={startDrawing}
+      onPointerMove={drawOnWhiteboard}
+      onPointerUp={stopDrawing}
+      onPointerLeave={stopDrawing}
+    />
+  )}
+</div>
+
+{whiteboardTool !== "text" && (
+  <p className="whiteboard-note">
+    {whiteboardTool === "pen"
+      ? "Modalità penna attiva: puoi scrivere o disegnare a mano. Ora l’IA può leggere anche il contenuto disegnato nella lavagna."
+      : "Modalità gomma attiva: passa sopra ai tratti disegnati per cancellarli."}
+  </p>
+)}
+    <div className="whiteboard-command-bar">
+      <button
+        type="button"
+        onClick={() => runWhiteboardAI("solve")}
+        disabled={whiteboardLoading}
+      >
+        {whiteboardLoading ? "Elaboro..." : "Risolvi"}
+      </button>
+
+      <button
+        type="button"
+        className="secondary"
+        onClick={() => runWhiteboardAI("correct")}
+        disabled={whiteboardLoading}
+      >
+        Correggi
+      </button>
+
+      <button
+        type="button"
+        className="secondary"
+        onClick={() => runWhiteboardAI("explain")}
+        disabled={whiteboardLoading}
+      >
+        Spiega
+      </button>
+
+      <button
+        type="button"
+        className="warning"
+        onClick={() => {
+          const confirmed = window.confirm(
+            "Vuoi pulire tutta la lavagna?"
+          );
+
+          if (confirmed) {
+  setWhiteboardContent("");
+  setHasWhiteboardDrawing(false);
+  hasWhiteboardDrawingRef.current = false;
+
+  const canvas = whiteboardCanvasRef.current;
+
+  if (canvas) {
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    canvas.dataset.ready = "false";
+    setTimeout(setupWhiteboardCanvas, 80);
+  }
+}
+        }}
+      >
+        Pulisci lavagna
+      </button>
     </div>
   </section>
 )}
-
 {showLessonTest && (
   <section className="card feature-detail-card">
     <button
@@ -1561,5 +2075,3 @@ const showSettings =
 }
 
 export default App;
- 
- 

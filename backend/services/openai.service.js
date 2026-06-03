@@ -99,6 +99,81 @@ const jsonText = extractJson(rawText);
 return JSON.parse(jsonText);
 }
 
+async function generateWhiteboardAnswer({ input, mode, subject, imageData }) {
+  if (!process.env.OPENAI_API_KEY) {
+    throw new Error("OPENAI_API_KEY mancante nel file .env");
+  }
+
+  const modeInstruction = {
+    explain:
+      "Spiega il contenuto in modo chiaro, ordinato e didattico. Usa esempi se utili.",
+    solve:
+      "Risolvi l'esercizio passo passo. Mostra il procedimento e poi il risultato finale.",
+    correct:
+      "Correggi la risposta dell'utente. Evidenzia cosa è giusto, cosa è sbagliato e come migliorare.",
+  };
+
+  const prompt = `
+Sei la Lavagna IA di PlanMe AI.
+
+Devi aiutare uno studente a capire, risolvere o correggere ciò che è scritto nella lavagna.
+
+Materia/contesto:
+${subject || "Non specificato"}
+
+Modalità richiesta:
+${mode}
+
+Istruzioni:
+${modeInstruction[mode] || modeInstruction.explain}
+
+Regole di risposta:
+- Rispondi in italiano.
+- Se ricevi un'immagine, leggila come contenuto scritto a mano sulla lavagna.
+- Se il testo scritto a mano non è perfettamente leggibile, dillo chiaramente.
+- Se è un esercizio, procedi per passaggi.
+- Se è una correzione, distingui parti corrette, errori e soluzione corretta.
+- Se ci sono formule, scrivile in modo leggibile.
+- Non inventare dati non presenti nella lavagna.
+
+Testo scritto nella modalità Testo:
+${input || "Nessun testo digitato. Usa l'immagine della lavagna se presente."}
+`;
+
+  const content = [
+    {
+      type: "input_text",
+      text: prompt,
+    },
+  ];
+
+  if (imageData) {
+    content.push({
+      type: "input_image",
+      image_url: imageData,
+    });
+  }
+
+  const response = await client.responses.create({
+    model: "gpt-4.1-mini",
+    input: [
+      {
+        role: "user",
+        content,
+      },
+    ],
+  });
+
+  const rawText = response.output_text;
+
+  if (!rawText) {
+    throw new Error("Risposta OpenAI vuota");
+  }
+
+  return rawText.trim();
+}
+
 module.exports = {
   generatePlannerJson,
+  generateWhiteboardAnswer,
 };

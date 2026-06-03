@@ -144,7 +144,18 @@ async function deleteGoal(req, res) {
   try {
     const { id } = req.params;
 
-    const result = await pool.query(
+    await pool.query("BEGIN");
+
+    const deletedTasksResult = await pool.query(
+      `
+      DELETE FROM tasks
+      WHERE goal_id = $1
+      RETURNING *
+      `,
+      [id]
+    );
+
+    const deletedGoalResult = await pool.query(
       `
       DELETE FROM goals
       WHERE id = $1
@@ -153,17 +164,24 @@ async function deleteGoal(req, res) {
       [id]
     );
 
-    if (result.rows.length === 0) {
+    if (deletedGoalResult.rows.length === 0) {
+      await pool.query("ROLLBACK");
+
       return res.status(404).json({
         error: "Goal non trovato",
       });
     }
 
+    await pool.query("COMMIT");
+
     res.json({
-      message: "Goal eliminato correttamente",
-      goal: result.rows[0],
+      message: "Goal e attività collegate eliminati correttamente",
+      goal: deletedGoalResult.rows[0],
+      deleted_tasks_count: deletedTasksResult.rows.length,
     });
   } catch (error) {
+    await pool.query("ROLLBACK");
+
     console.error("Errore deleteGoal:", error);
 
     res.status(500).json({
