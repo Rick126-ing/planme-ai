@@ -3,6 +3,7 @@ import "./App.css";
  
 const API_BASE = "http://localhost:3000/api";
 const TEST_USER_ID = "11111111-1111-1111-1111-111111111111";
+const WHITEBOARD_STORAGE_KEY = "planme-whiteboard-state";
  
 function formatDate(value) {
   if (!value) return "--";
@@ -313,6 +314,8 @@ function stopDrawing() {
   ctx.closePath();
   ctx.globalCompositeOperation = "source-over";
   setIsDrawing(false);
+  
+  saveWhiteboardState();
 }
 
 function clearWhiteboardDrawing() {
@@ -328,6 +331,67 @@ function clearWhiteboardDrawing() {
 setHasWhiteboardDrawing(false);
   canvas.dataset.ready = "false";
   setTimeout(setupWhiteboardCanvas, 80);
+  saveWhiteboardState();
+}
+
+function saveWhiteboardState(nextContent = whiteboardContent) {
+  const canvas = whiteboardCanvasRef.current;
+
+  const drawingData =
+    canvas && hasWhiteboardDrawingRef.current
+      ? canvas.toDataURL("image/png")
+      : null;
+
+  const state = {
+    content: nextContent,
+    subject: whiteboardSubject,
+    goalId: whiteboardGoalId,
+    drawingData,
+  };
+
+  localStorage.setItem(WHITEBOARD_STORAGE_KEY, JSON.stringify(state));
+}
+
+function restoreWhiteboardState() {
+  const saved = localStorage.getItem(WHITEBOARD_STORAGE_KEY);
+
+  if (!saved) return;
+
+  try {
+    const state = JSON.parse(saved);
+
+    setWhiteboardContent(state.content || "");
+    setWhiteboardSubject(state.subject || "");
+    setWhiteboardGoalId(state.goalId || "");
+
+    if (!state.drawingData) return;
+
+    const canvas = whiteboardCanvasRef.current;
+
+    if (!canvas) return;
+
+    setupWhiteboardCanvas();
+
+    const ctx = canvas.getContext("2d");
+    const image = new Image();
+
+    image.onload = () => {
+      ctx.drawImage(
+        image,
+        0,
+        0,
+        canvas.clientWidth,
+        canvas.clientHeight
+      );
+
+      hasWhiteboardDrawingRef.current = true;
+      setHasWhiteboardDrawing(true);
+    };
+
+    image.src = state.drawingData;
+  } catch (error) {
+    console.error("Errore ripristino lavagna:", error);
+  }
 }
 
 function wrapCanvasText(ctx, text, maxWidth) {
@@ -416,8 +480,14 @@ function drawAiAnswerOnCanvas({ title, subject, text }) {
     ctx.fillText(line, panelX + padding, y);
     y += lineHeight;
   }
+    hasWhiteboardDrawingRef.current = true;
+setHasWhiteboardDrawing(true);
 
-  ctx.restore();
+ctx.restore();
+
+setTimeout(() => {
+  saveWhiteboardState();
+}, 50);
 }
  
   async function generatePlan() {
@@ -712,6 +782,7 @@ async function saveGoalForm(event) {
 
   const timer = setTimeout(() => {
     setupWhiteboardCanvas();
+    restoreWhiteboardState();
   }, 80);
 
   window.addEventListener("resize", setupWhiteboardCanvas);
@@ -721,6 +792,12 @@ async function saveGoalForm(event) {
     window.removeEventListener("resize", setupWhiteboardCanvas);
   };
 }, [activeSection]);
+
+useEffect(() => {
+  if (activeSection !== "whiteboard") return;
+
+  saveWhiteboardState();
+}, [whiteboardContent, whiteboardSubject, whiteboardGoalId]);
  
   const filteredTasks =
     selectedGoalId === "all"
@@ -1679,6 +1756,7 @@ Poi clicca Risolvi, Correggi o Spiega.`}
   setWhiteboardContent("");
   setHasWhiteboardDrawing(false);
   hasWhiteboardDrawingRef.current = false;
+  localStorage.removeItem(WHITEBOARD_STORAGE_KEY);
 
   const canvas = whiteboardCanvasRef.current;
 
