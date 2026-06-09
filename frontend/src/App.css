@@ -1838,7 +1838,7 @@ small {
     linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px),
     var(--card);
-  background-size: 28px 28px;
+  background-size: 50px 50px;
   color: var(--text);
   outline: none;
   line-height: 1.75;
@@ -1887,6 +1887,7 @@ small {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 16px;
   margin-bottom: 14px;
   padding: 12px;
@@ -1942,19 +1943,72 @@ small {
   width: 130px;
 }
 
-.whiteboard-canvas {
-  display: block;
+.whiteboard-canvas-viewport {
+  position: relative;
   width: 100%;
-  height: 560px;
+  height: 640px;
+  overflow: hidden;
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-lg);
+  background:
+    radial-gradient(circle at center, rgba(99,102,241,0.12), transparent 42%),
+    var(--card);
+  touch-action: none;
+}
+
+.whiteboard-canvas-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.whiteboard-canvas {
+  display: block;
+  width: 3000px;
+  height: 2200px;
   background:
     linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px),
     var(--card);
-  background-size: 28px 28px;
+  background-size: 50px 50px;
   cursor: crosshair;
   touch-action: none;
+}
+
+.whiteboard-canvas.eraser-mode {
+  cursor: cell;
+}
+
+.whiteboard-canvas.move-mode {
+  cursor: grab;
+}
+.zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.zoom-controls span {
+  min-width: 54px;
+  text-align: center;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 900;
+}
+
+@media (max-width: 900px) {
+  .whiteboard-canvas-viewport {
+    height: 520px;
+  }
+
+  .zoom-controls {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
 }
 
 .whiteboard-note {
@@ -1977,5 +2031,78 @@ small {
 
   .whiteboard-canvas {
     height: 420px;
+  }
+}
+/* ─── Whiteboard manager ─────────────────────────────────── */
+
+.whiteboard-manager {
+  display: grid;
+  grid-template-columns: minmax(260px, 420px) 1fr;
+  gap: 14px;
+  align-items: end;
+  margin-bottom: 16px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+}
+
+.whiteboard-manager label {
+  display: grid;
+  gap: 7px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.whiteboard-manager select {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  background: var(--card);
+  color: var(--text);
+  outline: none;
+}
+
+.whiteboard-manager-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 900px) {
+  .whiteboard-manager {
+    grid-template-columns: 1fr;
+  }
+
+  .whiteboard-manager-actions {
+    justify-content: stretch;
+  }
+
+  .whiteboard-manager-actions button {
+    flex: 1 1 160px;
+  }
+}
+.whiteboard-history-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.whiteboard-history-controls button:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+  transform: none;
+}
+
+@media (max-width: 900px) {
+  .whiteboard-history-controls {
+    width: 100%;
+  }
+
+  .whiteboard-history-controls button {
+    flex: 1;
   }
 }

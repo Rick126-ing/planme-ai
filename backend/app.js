@@ -7,6 +7,7 @@ const goalsRoutes = require("./routes/goals.routes");
 const dbRoutes = require("./routes/db.routes");
 const plannerRoutes = require("./routes/planner.routes");
 const whiteboardRoutes = require("./routes/whiteboard.routes");
+const whiteboardsRoutes = require("./routes/whiteboards.routes");
 
 const app = express();
 
@@ -19,6 +20,7 @@ app.use("/api/goals", goalsRoutes);
 app.use("/api/db", dbRoutes);
 app.use("/api/planner", plannerRoutes);
 app.use("/api/whiteboard", whiteboardRoutes);
+app.use("/api/whiteboards", whiteboardsRoutes);
 
 app.use((req, res) => {
   res.status(404).json({

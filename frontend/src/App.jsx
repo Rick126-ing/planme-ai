@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import "./App.css";
  
-const API_BASE = "http://localhost:3000/api";
+const API_BASE = `http://${window.location.hostname}:3000/api`;
 const TEST_USER_ID = "11111111-1111-1111-1111-111111111111";
-const WHITEBOARD_STORAGE_KEY = "planme-whiteboard-state";
+const WHITEBOARDS_STORAGE_KEY = "planme-whiteboards";
+const WHITEBOARD_HISTORY_LIMIT = 30;
+const WHITEBOARD_CANVAS_WIDTH = 3000;
+const WHITEBOARD_CANVAS_HEIGHT = 2200;
+const WHITEBOARD_MIN_ZOOM = 0.35;
+const WHITEBOARD_MAX_ZOOM = 2.5;
  
 function formatDate(value) {
   if (!value) return "--";
@@ -86,14 +91,27 @@ const [whiteboardContent, setWhiteboardContent] = useState("");
 const [whiteboardSubject, setWhiteboardSubject] = useState("");
 const [whiteboardGoalId, setWhiteboardGoalId] = useState("");
 const [whiteboardLoading, setWhiteboardLoading] = useState(false);
+const [whiteboards, setWhiteboards] = useState([]);
+const [activeWhiteboardId, setActiveWhiteboardId] = useState("");
 
 const whiteboardCanvasRef = useRef(null);
 const hasWhiteboardDrawingRef = useRef(false);
+const whiteboardHistoryRef = useRef({});
+const whiteboardHistoryIndexRef = useRef({});
+const restoringWhiteboardHistoryRef = useRef(false);
+
+const [canUndoWhiteboard, setCanUndoWhiteboard] = useState(false);
+const [canRedoWhiteboard, setCanRedoWhiteboard] = useState(false);
+const whiteboardViewportRef = useRef(null);
+const whiteboardPanStartRef = useRef(null);
 const [whiteboardTool, setWhiteboardTool] = useState("text");
 const [isDrawing, setIsDrawing] = useState(false);
 const [penColor, setPenColor] = useState("#E8EAFF");
 const [penSize, setPenSize] = useState(4);
 const [hasWhiteboardDrawing, setHasWhiteboardDrawing] = useState(false);
+const [whiteboardZoom, setWhiteboardZoom] = useState(1);
+const [whiteboardPan, setWhiteboardPan] = useState({ x: 0, y: 0 });
+const [isPanning, setIsPanning] = useState(false);
 const [goalForm, setGoalForm] = useState({
   title: "",
   description: "",
@@ -216,9 +234,16 @@ ${data.result}
 
       setWhiteboardTool("pen");
     } else {
-      setWhiteboardTool("text");
-      setWhiteboardContent((current) => `${current}${aiBlock}`);
-    }
+  const nextContent = `${whiteboardContent}${aiBlock}`;
+
+  setWhiteboardTool("text");
+  setWhiteboardContent(nextContent);
+
+  setTimeout(() => {
+    saveCurrentWhiteboard(nextContent);
+    recordWhiteboardHistory(nextContent);
+  }, 50);
+}
   } catch (error) {
     console.error("Errore Lavagna IA:", error);
     alert("Errore collegamento con il backend.");
@@ -227,23 +252,797 @@ ${data.result}
   }
 }
 
+function createEmptyWhiteboard(title = "Nuova lavagna") {
+  return {
+    id: crypto.randomUUID(),
+    title,
+    goalId: "",
+    subject: "",
+    content: "",
+    drawingData: null,
+    zoom: 1,
+    pan: { x: 0, y: 0 },
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function mapDatabaseWhiteboard(row) {
+  return {
+    id: row.id,
+    title: row.title || "Nuova lavagna",
+    goalId: row.goal_id || "",
+    subject: row.subject || "",
+    content: row.content || "",
+    drawingData: row.drawing_data || null,
+    zoom: Number(row.zoom) || 1,
+    pan: {
+      x: Number(row.pan_x) || 0,
+      y: Number(row.pan_y) || 0,
+    },
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function createWhiteboardPayload(whiteboard) {
+  return {
+    user_id: TEST_USER_ID,
+    goal_id: whiteboard.goalId || null,
+    title: whiteboard.title || "Nuova lavagna",
+    subject: whiteboard.subject || "",
+    content: whiteboard.content || "",
+    drawing_data: whiteboard.drawingData || null,
+    zoom: Number(whiteboard.zoom) || 1,
+    pan_x: Number(whiteboard.pan?.x) || 0,
+    pan_y: Number(whiteboard.pan?.y) || 0,
+  };
+}
+
+async function createWhiteboardInDatabase(whiteboard) {
+  const res = await fetch(`${API_BASE}/whiteboards`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(
+      createWhiteboardPayload(whiteboard)
+    ),
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(
+      data.error ||
+        data.detail ||
+        "Errore durante la creazione della lavagna"
+    );
+  }
+
+  return mapDatabaseWhiteboard(data.whiteboard);
+}
+
+async function updateWhiteboardInDatabase(whiteboard) {
+  const res = await fetch(
+    `${API_BASE}/whiteboards/${whiteboard.id}`,
+    {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(
+        createWhiteboardPayload(whiteboard)
+      ),
+    }
+  );
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(
+      data.error ||
+        data.detail ||
+        "Errore durante il salvataggio della lavagna"
+    );
+  }
+
+  return mapDatabaseWhiteboard(data.whiteboard);
+}
+
+async function deleteWhiteboardFromDatabase(id) {
+  const res = await fetch(
+    `${API_BASE}/whiteboards/${id}?user_id=${encodeURIComponent(
+      TEST_USER_ID
+    )}`,
+    {
+      method: "DELETE",
+    }
+  );
+
+  const data = await res.json();
+
+  if (!res.ok && res.status !== 404) {
+    throw new Error(
+      data.error ||
+        data.detail ||
+        "Errore durante l'eliminazione della lavagna"
+    );
+  }
+
+  return data;
+}
+
+async function loadWhiteboards() {
+  try {
+    const res = await fetch(
+      `${API_BASE}/whiteboards?user_id=${encodeURIComponent(
+        TEST_USER_ID
+      )}`
+    );
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(
+        data.error ||
+          data.detail ||
+          "Errore caricamento lavagne"
+      );
+    }
+
+    const databaseWhiteboards = (
+      data.whiteboards || []
+    ).map(mapDatabaseWhiteboard);
+
+    if (databaseWhiteboards.length > 0) {
+      persistWhiteboards(databaseWhiteboards);
+
+      const firstWhiteboard = databaseWhiteboards[0];
+
+      setActiveWhiteboardId(firstWhiteboard.id);
+
+      setTimeout(() => {
+        applyWhiteboardState(firstWhiteboard);
+      }, 80);
+
+      return;
+    }
+
+    // Database vuoto: prova a migrare le lavagne locali.
+    const savedLocal = localStorage.getItem(
+      WHITEBOARDS_STORAGE_KEY
+    );
+
+    let localWhiteboards = [];
+
+    if (savedLocal) {
+      try {
+        const parsed = JSON.parse(savedLocal);
+
+        if (Array.isArray(parsed)) {
+          localWhiteboards = parsed;
+        }
+      } catch (error) {
+        console.error(
+          "Errore lettura lavagne locali:",
+          error
+        );
+      }
+    }
+
+    if (localWhiteboards.length === 0) {
+      localWhiteboards = [
+        createEmptyWhiteboard("Lavagna 1"),
+      ];
+    }
+
+    const migratedWhiteboards = [];
+
+    for (const localWhiteboard of localWhiteboards) {
+      try {
+        const created =
+          await createWhiteboardInDatabase(
+            localWhiteboard
+          );
+
+        migratedWhiteboards.push(created);
+      } catch (error) {
+        console.error(
+          "Errore migrazione lavagna:",
+          localWhiteboard.title,
+          error
+        );
+      }
+    }
+
+    if (migratedWhiteboards.length === 0) {
+      throw new Error(
+        "Non è stato possibile creare alcuna lavagna"
+      );
+    }
+
+    persistWhiteboards(migratedWhiteboards);
+
+    const firstWhiteboard = migratedWhiteboards[0];
+
+    setActiveWhiteboardId(firstWhiteboard.id);
+
+    setTimeout(() => {
+      applyWhiteboardState(firstWhiteboard);
+    }, 80);
+  } catch (error) {
+    console.error(
+      "Errore caricamento lavagne dal database:",
+      error
+    );
+
+    // Fallback locale se il backend non è raggiungibile.
+    loadWhiteboardsFromStorage();
+  }
+}
+
+function loadWhiteboardsFromStorage() {
+  const saved = localStorage.getItem(WHITEBOARDS_STORAGE_KEY);
+
+  if (!saved) {
+    const firstWhiteboard = createEmptyWhiteboard("Lavagna 1");
+
+    localStorage.setItem(
+      WHITEBOARDS_STORAGE_KEY,
+      JSON.stringify([firstWhiteboard])
+    );
+
+    setWhiteboards([firstWhiteboard]);
+    setActiveWhiteboardId(firstWhiteboard.id);
+    applyWhiteboardState(firstWhiteboard);
+    return;
+  }
+
+  try {
+    const parsed = JSON.parse(saved);
+
+    const list =
+      Array.isArray(parsed) && parsed.length > 0
+        ? parsed
+        : [createEmptyWhiteboard("Lavagna 1")];
+
+    setWhiteboards(list);
+
+    const first = list[0];
+    setActiveWhiteboardId(first.id);
+    applyWhiteboardState(first);
+  } catch (error) {
+    console.error("Errore caricamento lavagne:", error);
+
+    const firstWhiteboard = createEmptyWhiteboard("Lavagna 1");
+
+    setWhiteboards([firstWhiteboard]);
+    setActiveWhiteboardId(firstWhiteboard.id);
+    applyWhiteboardState(firstWhiteboard);
+  }
+}
+
+function persistWhiteboards(nextWhiteboards) {
+  setWhiteboards(nextWhiteboards);
+  localStorage.setItem(
+    WHITEBOARDS_STORAGE_KEY,
+    JSON.stringify(nextWhiteboards)
+  );
+}
+
+function applyWhiteboardState(whiteboard) {
+  initializeWhiteboardHistory?.(whiteboard);
+
+  setWhiteboardContent(whiteboard.content || "");
+  setWhiteboardSubject(whiteboard.subject || "");
+  setWhiteboardGoalId(whiteboard.goalId || "");
+
+  const restoredZoom = whiteboard.zoom || 1;
+  const restoredPan = whiteboard.pan || { x: 0, y: 0 };
+
+  setWhiteboardZoom(restoredZoom);
+  setWhiteboardPan(restoredPan);
+
+  hasWhiteboardDrawingRef.current = false;
+  setHasWhiteboardDrawing(false);
+
+  if (!whiteboard.drawingData) {
+    return;
+  }
+
+  // Fa comparire il canvas prima di ripristinare il disegno.
+  setWhiteboardTool("pen");
+
+  setTimeout(() => {
+    const canvas = whiteboardCanvasRef.current;
+
+    if (!canvas) {
+      console.error("Canvas non disponibile durante il ripristino.");
+      return;
+    }
+
+    canvas.dataset.ready = "false";
+    setupWhiteboardCanvas();
+
+    const ctx = canvas.getContext("2d");
+    const image = new Image();
+
+    image.onload = () => {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(
+        image,
+        0,
+        0,
+        canvas.width,
+        canvas.height
+      );
+      ctx.restore();
+
+      hasWhiteboardDrawingRef.current = true;
+      setHasWhiteboardDrawing(true);
+    };
+
+    image.onerror = () => {
+      console.error("Errore nel caricamento del disegno salvato.");
+    };
+
+    image.src = whiteboard.drawingData;
+  }, 120);
+}
+
+function saveCurrentWhiteboard(
+  nextContent = whiteboardContent
+) {
+  if (!activeWhiteboardId) return null;
+
+  const canvas = whiteboardCanvasRef.current;
+
+  const currentWhiteboard = whiteboards.find(
+  (whiteboard) => whiteboard.id === activeWhiteboardId
+);
+
+let drawingData = currentWhiteboard?.drawingData || null;
+
+if (canvas) {
+  drawingData = hasWhiteboardDrawingRef.current
+    ? canvas.toDataURL("image/png")
+    : null;
+}
+
+  let updatedWhiteboard = null;
+
+  const nextWhiteboards = whiteboards.map(
+    (whiteboard) => {
+      if (whiteboard.id !== activeWhiteboardId) {
+        return whiteboard;
+      }
+
+      updatedWhiteboard = {
+        ...whiteboard,
+        content: nextContent,
+        subject: whiteboardSubject,
+        goalId: whiteboardGoalId,
+        drawingData,
+        zoom: whiteboardZoom,
+        pan: whiteboardPan,
+        updatedAt: new Date().toISOString(),
+      };
+
+      return updatedWhiteboard;
+    }
+  );
+
+  persistWhiteboards(nextWhiteboards);
+
+  if (updatedWhiteboard) {
+    updateWhiteboardInDatabase(
+      updatedWhiteboard
+    ).catch((error) => {
+      console.error(
+        "Errore sincronizzazione lavagna:",
+        error
+      );
+    });
+  }
+
+  return updatedWhiteboard;
+}
+
+function updateWhiteboardHistoryButtons(
+  whiteboardId = activeWhiteboardId
+) {
+  if (!whiteboardId) {
+    setCanUndoWhiteboard(false);
+    setCanRedoWhiteboard(false);
+    return;
+  }
+
+  const history =
+    whiteboardHistoryRef.current[whiteboardId] || [];
+
+  const index =
+    whiteboardHistoryIndexRef.current[whiteboardId] ?? -1;
+
+  setCanUndoWhiteboard(index > 0);
+  setCanRedoWhiteboard(
+    index >= 0 && index < history.length - 1
+  );
+}
+
+function getWhiteboardSnapshot(
+  nextContent = whiteboardContent
+) {
+  const canvas = whiteboardCanvasRef.current;
+
+  const drawingData =
+    canvas && hasWhiteboardDrawingRef.current
+      ? canvas.toDataURL("image/png")
+      : null;
+
+  return {
+    content: nextContent,
+    drawingData,
+  };
+}
+
+function initializeWhiteboardHistory(whiteboard) {
+  if (!whiteboard?.id) return;
+
+  if (!whiteboardHistoryRef.current[whiteboard.id]) {
+    whiteboardHistoryRef.current[whiteboard.id] = [
+      {
+        content: whiteboard.content || "",
+        drawingData: whiteboard.drawingData || null,
+      },
+    ];
+
+    whiteboardHistoryIndexRef.current[whiteboard.id] = 0;
+  }
+
+  updateWhiteboardHistoryButtons(whiteboard.id);
+}
+
+function recordWhiteboardHistory(
+  nextContent = whiteboardContent
+) {
+  if (restoringWhiteboardHistoryRef.current) return;
+  if (!activeWhiteboardId) return;
+
+  const snapshot = getWhiteboardSnapshot(nextContent);
+
+  const currentHistory =
+    whiteboardHistoryRef.current[activeWhiteboardId] || [];
+
+  const currentIndex =
+    whiteboardHistoryIndexRef.current[activeWhiteboardId] ?? -1;
+
+  const previousSnapshot = currentHistory[currentIndex];
+
+  const isSameSnapshot =
+    previousSnapshot &&
+    previousSnapshot.content === snapshot.content &&
+    previousSnapshot.drawingData === snapshot.drawingData;
+
+  if (isSameSnapshot) return;
+
+  let nextHistory = currentHistory.slice(
+    0,
+    currentIndex + 1
+  );
+
+  nextHistory.push(snapshot);
+
+  if (nextHistory.length > WHITEBOARD_HISTORY_LIMIT) {
+    nextHistory = nextHistory.slice(
+      nextHistory.length - WHITEBOARD_HISTORY_LIMIT
+    );
+  }
+
+  whiteboardHistoryRef.current[activeWhiteboardId] =
+    nextHistory;
+
+  whiteboardHistoryIndexRef.current[activeWhiteboardId] =
+    nextHistory.length - 1;
+
+  updateWhiteboardHistoryButtons();
+}
+
+function clearCanvasPixels(canvas) {
+  const ctx = canvas.getContext("2d");
+
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.restore();
+}
+
+function restoreWhiteboardSnapshot(snapshot) {
+  if (!snapshot || !activeWhiteboardId) return;
+
+  restoringWhiteboardHistoryRef.current = true;
+
+  setWhiteboardContent(snapshot.content || "");
+
+  const restoreCanvas = () => {
+    const canvas = whiteboardCanvasRef.current;
+
+    if (!canvas) {
+      restoringWhiteboardHistoryRef.current = false;
+      return;
+    }
+
+    setupWhiteboardCanvas();
+    clearCanvasPixels(canvas);
+
+    const completeRestore = (hasDrawing) => {
+      hasWhiteboardDrawingRef.current = hasDrawing;
+      setHasWhiteboardDrawing(hasDrawing);
+
+      const nextWhiteboards = whiteboards.map(
+        (whiteboard) =>
+          whiteboard.id === activeWhiteboardId
+            ? {
+                ...whiteboard,
+                content: snapshot.content || "",
+                drawingData: snapshot.drawingData || null,
+                updatedAt: new Date().toISOString(),
+              }
+            : whiteboard
+      );
+
+      persistWhiteboards(nextWhiteboards);
+
+      restoringWhiteboardHistoryRef.current = false;
+      updateWhiteboardHistoryButtons();
+    };
+
+    if (!snapshot.drawingData) {
+      completeRestore(false);
+      return;
+    }
+
+    const image = new Image();
+
+    image.onload = () => {
+      const ctx = canvas.getContext("2d");
+
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(
+        image,
+        0,
+        0,
+        canvas.width,
+        canvas.height
+      );
+      ctx.restore();
+
+      completeRestore(true);
+    };
+
+    image.onerror = () => {
+      console.error(
+        "Impossibile ripristinare lo stato della lavagna."
+      );
+
+      completeRestore(false);
+    };
+
+    image.src = snapshot.drawingData;
+  };
+
+  if (whiteboardTool === "text") {
+    setWhiteboardTool("pen");
+    setTimeout(restoreCanvas, 80);
+  } else {
+    restoreCanvas();
+  }
+}
+
+function undoWhiteboard() {
+  if (!activeWhiteboardId) return;
+
+  const history =
+    whiteboardHistoryRef.current[activeWhiteboardId] || [];
+
+  const currentIndex =
+    whiteboardHistoryIndexRef.current[activeWhiteboardId] ?? -1;
+
+  if (currentIndex <= 0) return;
+
+  const nextIndex = currentIndex - 1;
+
+  whiteboardHistoryIndexRef.current[activeWhiteboardId] =
+    nextIndex;
+
+  restoreWhiteboardSnapshot(history[nextIndex]);
+}
+
+function redoWhiteboard() {
+  if (!activeWhiteboardId) return;
+
+  const history =
+    whiteboardHistoryRef.current[activeWhiteboardId] || [];
+
+  const currentIndex =
+    whiteboardHistoryIndexRef.current[activeWhiteboardId] ?? -1;
+
+  if (
+    currentIndex < 0 ||
+    currentIndex >= history.length - 1
+  ) {
+    return;
+  }
+
+  const nextIndex = currentIndex + 1;
+
+  whiteboardHistoryIndexRef.current[activeWhiteboardId] =
+    nextIndex;
+
+  restoreWhiteboardSnapshot(history[nextIndex]);
+}
+
+function switchWhiteboard(id) {
+  saveCurrentWhiteboard();
+
+  const selected = whiteboards.find((whiteboard) => whiteboard.id === id);
+
+  if (!selected) return;
+
+  setActiveWhiteboardId(id);
+
+  setTimeout(() => {
+    applyWhiteboardState(selected);
+  }, 60);
+}
+
+async function createNewWhiteboard() {
+  saveCurrentWhiteboard();
+
+  const title = window.prompt(
+    "Nome nuova lavagna:",
+    "Nuova lavagna"
+  );
+
+  if (!title?.trim()) return;
+
+  const localWhiteboard = createEmptyWhiteboard(
+    title.trim()
+  );
+
+  try {
+    const newWhiteboard =
+      await createWhiteboardInDatabase(
+        localWhiteboard
+      );
+
+    const nextWhiteboards = [
+      newWhiteboard,
+      ...whiteboards,
+    ];
+
+    persistWhiteboards(nextWhiteboards);
+    setActiveWhiteboardId(newWhiteboard.id);
+
+    setTimeout(() => {
+      applyWhiteboardState(newWhiteboard);
+    }, 80);
+  } catch (error) {
+    console.error(
+      "Errore creazione lavagna:",
+      error
+    );
+
+    alert(
+      "Non è stato possibile creare la lavagna."
+    );
+  }
+}
+
+async function renameCurrentWhiteboard() {
+  const current = whiteboards.find(
+    (whiteboard) =>
+      whiteboard.id === activeWhiteboardId
+  );
+
+  if (!current) return;
+
+  const title = window.prompt(
+    "Nuovo nome lavagna:",
+    current.title
+  );
+
+  if (!title?.trim()) return;
+
+  const updatedWhiteboard = {
+    ...current,
+    title: title.trim(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  try {
+    await updateWhiteboardInDatabase(
+      updatedWhiteboard
+    );
+
+    const nextWhiteboards = whiteboards.map(
+      (whiteboard) =>
+        whiteboard.id === activeWhiteboardId
+          ? updatedWhiteboard
+          : whiteboard
+    );
+
+    persistWhiteboards(nextWhiteboards);
+  } catch (error) {
+    console.error(
+      "Errore rinomina lavagna:",
+      error
+    );
+
+    alert(
+      "Non è stato possibile rinominare la lavagna."
+    );
+  }
+}
+
+async function deleteCurrentWhiteboard() {
+  if (whiteboards.length <= 1) {
+    alert("Deve rimanere almeno una lavagna.");
+    return;
+  }
+
+  const confirmed = window.confirm(
+    "Vuoi eliminare questa lavagna? Il contenuto verrà perso."
+  );
+
+  if (!confirmed) return;
+
+  try {
+    await deleteWhiteboardFromDatabase(
+      activeWhiteboardId
+    );
+
+    const nextWhiteboards = whiteboards.filter(
+      (whiteboard) =>
+        whiteboard.id !== activeWhiteboardId
+    );
+
+    const nextActive = nextWhiteboards[0];
+
+    persistWhiteboards(nextWhiteboards);
+    setActiveWhiteboardId(nextActive.id);
+
+    setTimeout(() => {
+      applyWhiteboardState(nextActive);
+    }, 80);
+  } catch (error) {
+    console.error(
+      "Errore eliminazione lavagna:",
+      error
+    );
+
+    alert(
+      "Non è stato possibile eliminare la lavagna."
+    );
+  }
+}
+
 function setupWhiteboardCanvas() {
   const canvas = whiteboardCanvasRef.current;
 
   if (!canvas) return;
 
-  // Se il canvas è già inizializzato, non lo tocchiamo.
-  // Così non cancelliamo i disegni passando da Penna a Gomma.
   if (canvas.dataset.ready === "true") return;
-
-  const rect = canvas.getBoundingClientRect();
-
-  if (!rect.width || !rect.height) return;
 
   const dpr = window.devicePixelRatio || 1;
 
-  canvas.width = rect.width * dpr;
-  canvas.height = rect.height * dpr;
+  canvas.width = WHITEBOARD_CANVAS_WIDTH * dpr;
+  canvas.height = WHITEBOARD_CANVAS_HEIGHT * dpr;
+
+  canvas.style.width = `${WHITEBOARD_CANVAS_WIDTH}px`;
+  canvas.style.height = `${WHITEBOARD_CANVAS_HEIGHT}px`;
 
   const ctx = canvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -258,9 +1057,155 @@ function getCanvasPoint(event) {
   const rect = canvas.getBoundingClientRect();
 
   return {
-    x: event.clientX - rect.left,
-    y: event.clientY - rect.top,
+    x: (event.clientX - rect.left) / whiteboardZoom,
+    y: (event.clientY - rect.top) / whiteboardZoom,
   };
+}
+
+function clampWhiteboardPan(pan, zoom = whiteboardZoom) {
+  const viewport = whiteboardViewportRef.current;
+
+  if (!viewport) return pan;
+
+  const viewportWidth = viewport.clientWidth;
+  const viewportHeight = viewport.clientHeight;
+
+  const scaledCanvasWidth = WHITEBOARD_CANVAS_WIDTH * zoom;
+  const scaledCanvasHeight = WHITEBOARD_CANVAS_HEIGHT * zoom;
+
+  let x;
+  let y;
+
+  if (scaledCanvasWidth <= viewportWidth) {
+    // Se la lavagna è più piccola della finestra, la blocca al centro.
+    x = (viewportWidth - scaledCanvasWidth) / 2;
+  } else {
+    const minX = viewportWidth - scaledCanvasWidth;
+    const maxX = 0;
+
+    x = Math.min(maxX, Math.max(minX, pan.x));
+  }
+
+  if (scaledCanvasHeight <= viewportHeight) {
+    y = (viewportHeight - scaledCanvasHeight) / 2;
+  } else {
+    const minY = viewportHeight - scaledCanvasHeight;
+    const maxY = 0;
+
+    y = Math.min(maxY, Math.max(minY, pan.y));
+  }
+
+  return { x, y };
+}
+
+function startWhiteboardPan(event) {
+  if (whiteboardTool !== "move") return;
+
+  event.preventDefault();
+
+  whiteboardPanStartRef.current = {
+    clientX: event.clientX,
+    clientY: event.clientY,
+    panX: whiteboardPan.x,
+    panY: whiteboardPan.y,
+  };
+
+  setIsPanning(true);
+}
+
+function moveWhiteboardPan(event) {
+  if (!isPanning || !whiteboardPanStartRef.current) return;
+
+  event.preventDefault();
+
+  const start = whiteboardPanStartRef.current;
+
+  const proposedPan = {
+    x: start.panX + event.clientX - start.clientX,
+    y: start.panY + event.clientY - start.clientY,
+  };
+
+  setWhiteboardPan(
+    clampWhiteboardPan(proposedPan, whiteboardZoom)
+  );
+}
+
+function stopWhiteboardPan() {
+  if (!isPanning) return;
+
+  setIsPanning(false);
+  whiteboardPanStartRef.current = null;
+  saveCurrentWhiteboard();
+}
+
+function zoomWhiteboard(delta) {
+  const viewport = whiteboardViewportRef.current;
+
+  const currentZoom = whiteboardZoom;
+
+  const nextZoom = Math.min(
+    WHITEBOARD_MAX_ZOOM,
+    Math.max(
+      WHITEBOARD_MIN_ZOOM,
+      Number((currentZoom + delta).toFixed(2))
+    )
+  );
+
+  if (!viewport) {
+    setWhiteboardZoom(nextZoom);
+    return;
+  }
+
+  // Mantiene fermo il centro della zona visibile durante lo zoom.
+  const centerX = viewport.clientWidth / 2;
+  const centerY = viewport.clientHeight / 2;
+
+  const canvasPointX =
+    (centerX - whiteboardPan.x) / currentZoom;
+
+  const canvasPointY =
+    (centerY - whiteboardPan.y) / currentZoom;
+
+  const proposedPan = {
+    x: centerX - canvasPointX * nextZoom,
+    y: centerY - canvasPointY * nextZoom,
+  };
+
+  const boundedPan = clampWhiteboardPan(
+    proposedPan,
+    nextZoom
+  );
+
+  setWhiteboardZoom(nextZoom);
+  setWhiteboardPan(boundedPan);
+}
+
+function resetWhiteboardView() {
+  const viewport = whiteboardViewportRef.current;
+  const nextZoom = 1;
+
+  if (!viewport) {
+    setWhiteboardZoom(nextZoom);
+    setWhiteboardPan({ x: 0, y: 0 });
+    return;
+  }
+
+  const centeredPan = {
+    x:
+      (viewport.clientWidth -
+        WHITEBOARD_CANVAS_WIDTH * nextZoom) /
+      2,
+
+    y:
+      (viewport.clientHeight -
+        WHITEBOARD_CANVAS_HEIGHT * nextZoom) /
+      2,
+  };
+
+  setWhiteboardZoom(nextZoom);
+  setWhiteboardPan(
+    clampWhiteboardPan(centeredPan, nextZoom)
+  );
 }
 
 function startDrawing(event) {
@@ -315,7 +1260,8 @@ function stopDrawing() {
   ctx.globalCompositeOperation = "source-over";
   setIsDrawing(false);
   
-  saveWhiteboardState();
+  saveCurrentWhiteboard();
+recordWhiteboardHistory();
 }
 
 function clearWhiteboardDrawing() {
@@ -331,67 +1277,8 @@ function clearWhiteboardDrawing() {
 setHasWhiteboardDrawing(false);
   canvas.dataset.ready = "false";
   setTimeout(setupWhiteboardCanvas, 80);
-  saveWhiteboardState();
-}
-
-function saveWhiteboardState(nextContent = whiteboardContent) {
-  const canvas = whiteboardCanvasRef.current;
-
-  const drawingData =
-    canvas && hasWhiteboardDrawingRef.current
-      ? canvas.toDataURL("image/png")
-      : null;
-
-  const state = {
-    content: nextContent,
-    subject: whiteboardSubject,
-    goalId: whiteboardGoalId,
-    drawingData,
-  };
-
-  localStorage.setItem(WHITEBOARD_STORAGE_KEY, JSON.stringify(state));
-}
-
-function restoreWhiteboardState() {
-  const saved = localStorage.getItem(WHITEBOARD_STORAGE_KEY);
-
-  if (!saved) return;
-
-  try {
-    const state = JSON.parse(saved);
-
-    setWhiteboardContent(state.content || "");
-    setWhiteboardSubject(state.subject || "");
-    setWhiteboardGoalId(state.goalId || "");
-
-    if (!state.drawingData) return;
-
-    const canvas = whiteboardCanvasRef.current;
-
-    if (!canvas) return;
-
-    setupWhiteboardCanvas();
-
-    const ctx = canvas.getContext("2d");
-    const image = new Image();
-
-    image.onload = () => {
-      ctx.drawImage(
-        image,
-        0,
-        0,
-        canvas.clientWidth,
-        canvas.clientHeight
-      );
-
-      hasWhiteboardDrawingRef.current = true;
-      setHasWhiteboardDrawing(true);
-    };
-
-    image.src = state.drawingData;
-  } catch (error) {
-    console.error("Errore ripristino lavagna:", error);
-  }
+  saveCurrentWhiteboard();
+recordWhiteboardHistory();
 }
 
 function wrapCanvasText(ctx, text, maxWidth) {
@@ -426,14 +1313,22 @@ function drawAiAnswerOnCanvas({ title, subject, text }) {
   setupWhiteboardCanvas();
 
   const ctx = canvas.getContext("2d");
-  const width = canvas.clientWidth;
-  const height = canvas.clientHeight;
+  const viewport = whiteboardViewportRef.current;
 
-  const padding = 22;
-  const panelX = 18;
-  const panelY = Math.round(height * 0.54);
-  const panelWidth = width - 36;
-  const panelHeight = height - panelY - 18;
+const visibleX = viewport ? -whiteboardPan.x / whiteboardZoom : 0;
+const visibleY = viewport ? -whiteboardPan.y / whiteboardZoom : 0;
+const visibleWidth = viewport
+  ? viewport.clientWidth / whiteboardZoom
+  : canvas.clientWidth;
+const visibleHeight = viewport
+  ? viewport.clientHeight / whiteboardZoom
+  : canvas.clientHeight;
+
+const padding = 22;
+const panelX = visibleX + 24;
+const panelY = visibleY + Math.round(visibleHeight * 0.52);
+const panelWidth = Math.min(900, visibleWidth - 48);
+const panelHeight = Math.min(480, visibleHeight * 0.42);
 
   ctx.save();
 
@@ -486,7 +1381,8 @@ setHasWhiteboardDrawing(true);
 ctx.restore();
 
 setTimeout(() => {
-  saveWhiteboardState();
+  saveCurrentWhiteboard();
+  recordWhiteboardHistory();
 }, 50);
 }
  
@@ -774,30 +1670,71 @@ async function saveGoalForm(event) {
   }
  
   useEffect(() => {
-    loadData();
-  }, []);
-
-  useEffect(() => {
   if (activeSection !== "whiteboard") return;
 
   const timer = setTimeout(() => {
     setupWhiteboardCanvas();
-    restoreWhiteboardState();
+    loadWhiteboards();
   }, 80);
 
-  window.addEventListener("resize", setupWhiteboardCanvas);
+  window.addEventListener(
+    "resize",
+    setupWhiteboardCanvas
+  );
 
   return () => {
     clearTimeout(timer);
-    window.removeEventListener("resize", setupWhiteboardCanvas);
+    window.removeEventListener(
+      "resize",
+      setupWhiteboardCanvas
+    );
   };
 }, [activeSection]);
 
 useEffect(() => {
   if (activeSection !== "whiteboard") return;
+  if (!activeWhiteboardId) return;
 
-  saveWhiteboardState();
-}, [whiteboardContent, whiteboardSubject, whiteboardGoalId]);
+  const timer = setTimeout(() => {
+    saveCurrentWhiteboard();
+  }, 900);
+
+  return () => {
+    clearTimeout(timer);
+  };
+}, [
+  whiteboardContent,
+  whiteboardSubject,
+  whiteboardGoalId,
+  whiteboardZoom,
+  whiteboardPan.x,
+  whiteboardPan.y,
+  activeWhiteboardId,
+]);
+
+useEffect(() => {
+  if (activeSection !== "whiteboard") return;
+
+  const boundedPan = clampWhiteboardPan(
+    whiteboardPan,
+    whiteboardZoom
+  );
+
+  const xChanged =
+    Math.abs(boundedPan.x - whiteboardPan.x) > 0.5;
+
+  const yChanged =
+    Math.abs(boundedPan.y - whiteboardPan.y) > 0.5;
+
+  if (xChanged || yChanged) {
+    setWhiteboardPan(boundedPan);
+  }
+}, [
+  activeSection,
+  whiteboardZoom,
+  whiteboardPan.x,
+  whiteboardPan.y,
+]);
  
   const filteredTasks =
     selectedGoalId === "all"
@@ -1580,6 +2517,36 @@ const showSettings =
       </div>
     </div>
 
+    <div className="whiteboard-manager">
+  <label>
+    Lavagna
+    <select
+      value={activeWhiteboardId}
+      onChange={(e) => switchWhiteboard(e.target.value)}
+    >
+      {whiteboards.map((whiteboard) => (
+        <option key={whiteboard.id} value={whiteboard.id}>
+          {whiteboard.title}
+        </option>
+      ))}
+    </select>
+  </label>
+
+  <div className="whiteboard-manager-actions">
+    <button type="button" onClick={createNewWhiteboard}>
+      + Nuova lavagna
+    </button>
+
+    <button type="button" className="secondary" onClick={renameCurrentWhiteboard}>
+      Rinomina
+    </button>
+
+    <button type="button" className="danger" onClick={deleteCurrentWhiteboard}>
+      Elimina
+    </button>
+  </div>
+</div>
+
     <div className="whiteboard-toolbar">
       <label>
         Obiettivo associato
@@ -1618,6 +2585,21 @@ const showSettings =
 
     <div className="whiteboard-tools">
   <div className="tool-switch">
+  <div className="zoom-controls">
+  <button type="button" className="secondary" onClick={() => zoomWhiteboard(-0.15)}>
+    −
+  </button>
+
+  <span>{Math.round(whiteboardZoom * 100)}%</span>
+
+  <button type="button" className="secondary" onClick={() => zoomWhiteboard(0.15)}>
+    +
+  </button>
+
+  <button type="button" className="secondary" onClick={resetWhiteboardView}>
+    Centra
+  </button>
+</div>
   <button
     type="button"
     className={whiteboardTool === "text" ? "tool-button active" : "tool-button"}
@@ -1644,6 +2626,14 @@ const showSettings =
   >
     Gomma
   </button>
+
+  <button
+  type="button"
+  className={whiteboardTool === "move" ? "tool-button active" : "tool-button"}
+  onClick={() => setWhiteboardTool("move")}
+>
+  Muovi
+</button>
 </div>
 
   {(whiteboardTool === "pen" || whiteboardTool === "eraser") && (
@@ -1679,6 +2669,27 @@ const showSettings =
       </button>
     </div>
   )}
+  <div className="whiteboard-history-controls">
+  <button
+    type="button"
+    className="secondary"
+    onClick={undoWhiteboard}
+    disabled={!canUndoWhiteboard}
+    title="Annulla ultima modifica"
+  >
+    ↶ Annulla
+  </button>
+
+  <button
+    type="button"
+    className="secondary"
+    onClick={redoWhiteboard}
+    disabled={!canRedoWhiteboard}
+    title="Ripristina modifica"
+  >
+    ↷ Ripristina
+  </button>
+</div>
 </div>
 
 <div className="whiteboard-surface-wrap">
@@ -1688,6 +2699,10 @@ const showSettings =
       value={whiteboardContent}
       onChange={(e) => setWhiteboardContent(e.target.value)}
       placeholder={`Scrivi qui il testo, l'esercizio o il tuo svolgimento...
+  onBlur={() => {
+    saveCurrentWhiteboard();
+    recordWhiteboardHistory();
+  }}
 
 Esempio:
 Esercizio:
@@ -1699,22 +2714,65 @@ Mio svolgimento:
 Poi clicca Risolvi, Correggi o Spiega.`}
     />
   ) : (
+    <div className="whiteboard-canvas-viewport" ref={whiteboardViewportRef}>
+  <div
+    className="whiteboard-canvas-stage"
+    style={{
+      width: WHITEBOARD_CANVAS_WIDTH,
+      height: WHITEBOARD_CANVAS_HEIGHT,
+      transform: `translate(${whiteboardPan.x}px, ${whiteboardPan.y}px) scale(${whiteboardZoom})`,
+    }}
+  >
     <canvas
       ref={whiteboardCanvasRef}
-      className="whiteboard-canvas"
-      onPointerDown={startDrawing}
-      onPointerMove={drawOnWhiteboard}
-      onPointerUp={stopDrawing}
-      onPointerLeave={stopDrawing}
+      className={
+        whiteboardTool === "eraser"
+          ? "whiteboard-canvas eraser-mode"
+          : whiteboardTool === "move"
+          ? "whiteboard-canvas move-mode"
+          : "whiteboard-canvas"
+      }
+      onPointerDown={(event) => {
+        if (whiteboardTool === "move") {
+          startWhiteboardPan(event);
+        } else {
+          startDrawing(event);
+        }
+      }}
+      onPointerMove={(event) => {
+        if (whiteboardTool === "move") {
+          moveWhiteboardPan(event);
+        } else {
+          drawOnWhiteboard(event);
+        }
+      }}
+      onPointerUp={(event) => {
+        if (whiteboardTool === "move") {
+          stopWhiteboardPan(event);
+        } else {
+          stopDrawing(event);
+        }
+      }}
+      onPointerLeave={(event) => {
+        if (whiteboardTool === "move") {
+          stopWhiteboardPan(event);
+        } else {
+          stopDrawing(event);
+        }
+      }}
     />
+  </div>
+</div>
   )}
 </div>
 
 {whiteboardTool !== "text" && (
   <p className="whiteboard-note">
     {whiteboardTool === "pen"
-      ? "Modalità penna attiva: puoi scrivere o disegnare a mano. Ora l’IA può leggere anche il contenuto disegnato nella lavagna."
-      : "Modalità gomma attiva: passa sopra ai tratti disegnati per cancellarli."}
+      ? "Modalità penna: scrivi o disegna sulla lavagna."
+      : whiteboardTool === "eraser"
+      ? "Modalità gomma: passa sopra ai tratti disegnati per cancellarli."
+      : "Modalità muovi: trascina la lavagna per spostarti in ogni direzione."}
   </p>
 )}
     <div className="whiteboard-command-bar">
@@ -1756,7 +2814,6 @@ Poi clicca Risolvi, Correggi o Spiega.`}
   setWhiteboardContent("");
   setHasWhiteboardDrawing(false);
   hasWhiteboardDrawingRef.current = false;
-  localStorage.removeItem(WHITEBOARD_STORAGE_KEY);
 
   const canvas = whiteboardCanvasRef.current;
 
