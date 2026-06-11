@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import "./App.css";
  
-const API_BASE = `http://${window.location.hostname}:3000/api`;
+const API_BASE =
+  import.meta.env.VITE_API_BASE ||
+  `http://${window.location.hostname}:3000/api`;
 const TEST_USER_ID = "11111111-1111-1111-1111-111111111111";
 const WHITEBOARDS_STORAGE_KEY = "planme-whiteboards";
 const WHITEBOARD_HISTORY_LIMIT = 30;
