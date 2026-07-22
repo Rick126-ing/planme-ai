@@ -112,6 +112,7 @@ const [canRedoWhiteboard, setCanRedoWhiteboard] = useState(false);
 const whiteboardViewportRef = useRef(null);
 const whiteboardPanStartRef = useRef(null);
 const [whiteboardTool, setWhiteboardTool] = useState("text");
+const [lastCanvasTool, setLastCanvasTool] = useState("pen");
 const [isDrawing, setIsDrawing] = useState(false);
 const [penColor, setPenColor] = useState("#E8EAFF");
 const [penSize, setPenSize] = useState(4);
@@ -1631,6 +1632,23 @@ function startDrawing(event) {
   setIsDrawing(true);
   hasWhiteboardDrawingRef.current = true;
 setHasWhiteboardDrawing(true);
+}
+
+function selectCanvasTool(tool) {
+  setWhiteboardTool(tool);
+  setLastCanvasTool(tool);
+
+  setTimeout(() => {
+    setupWhiteboardCanvas();
+
+    const currentWhiteboard = whiteboards.find(
+      (whiteboard) => whiteboard.id === activeWhiteboardId
+    );
+
+    if (currentWhiteboard?.drawingData) {
+      restoreWhiteboardDrawing(currentWhiteboard.drawingData);
+    }
+  }, 100);
 }
 
 function drawOnWhiteboard(event) {
@@ -3278,67 +3296,21 @@ if (
     Chat AI
   </button>
 
-  <button
+<button
   type="button"
-  className={whiteboardTool === "pen" ? "tool-button active" : "tool-button"}
+  className={
+    whiteboardTool !== "text"
+      ? "tool-button active"
+      : "tool-button"
+  }
   onClick={() => {
-    setWhiteboardTool("pen");
-    setTimeout(setupWhiteboardCanvas, 80);
+    selectCanvasTool(lastCanvasTool || "pen");
   }}
 >
-  Penna
+  Lavagna
 </button>
 
-  <button
-    type="button"
-    className={whiteboardTool === "eraser" ? "tool-button active" : "tool-button"}
-    onClick={() => setWhiteboardTool("eraser")}
-  >
-    Gomma
-  </button>
-
-  <button
-  type="button"
-  className={whiteboardTool === "move" ? "tool-button active" : "tool-button"}
-  onClick={() => setWhiteboardTool("move")}
->
-  Muovi
-</button>
 </div>
-
-  {(whiteboardTool === "pen" || whiteboardTool === "eraser") && (
-  <div className="pen-controls">
-      {whiteboardTool === "pen" && (
-  <label>
-    Colore
-    <input
-      type="color"
-      value={penColor}
-      onChange={(e) => setPenColor(e.target.value)}
-    />
-  </label>
-)}
-
-      <label>
-  {whiteboardTool === "eraser" ? "Dimensione gomma" : "Spessore"}
-  <input
-    type="range"
-    min="1"
-    max="16"
-    value={penSize}
-    onChange={(e) => setPenSize(Number(e.target.value))}
-  />
-</label>
-
-      <button
-        type="button"
-        className="warning"
-        onClick={clearWhiteboardDrawing}
-      >
-        Cancella disegno
-      </button>
-    </div>
-  )}
   <div className="whiteboard-history-controls">
   <button
     type="button"
@@ -3466,6 +3438,83 @@ if (
       className="whiteboard-canvas-viewport"
       ref={whiteboardViewportRef}
     >
+      <div className="whiteboard-floating-tools">
+  <div className="whiteboard-floating-tool-row">
+    <button
+      type="button"
+      className={
+        whiteboardTool === "pen"
+          ? "floating-tool active"
+          : "floating-tool"
+      }
+      onClick={() => selectCanvasTool("pen")}
+    >
+      ✏️ Penna
+    </button>
+
+    <button
+      type="button"
+      className={
+        whiteboardTool === "eraser"
+          ? "floating-tool active"
+          : "floating-tool"
+      }
+      onClick={() => selectCanvasTool("eraser")}
+    >
+      🧽 Gomma
+    </button>
+
+    <button
+      type="button"
+      className={
+        whiteboardTool === "move"
+          ? "floating-tool active"
+          : "floating-tool"
+      }
+      onClick={() => selectCanvasTool("move")}
+    >
+      ✋ Muovi
+    </button>
+  </div>
+
+  {whiteboardTool !== "move" && (
+    <div className="whiteboard-floating-settings">
+      {whiteboardTool === "pen" && (
+        <label className="floating-setting color-setting">
+          <span>Colore</span>
+
+          <input
+            type="color"
+            value={penColor}
+            onChange={(event) =>
+              setPenColor(event.target.value)
+            }
+          />
+        </label>
+      )}
+
+      <label className="floating-setting size-setting">
+        <span>
+          {whiteboardTool === "eraser"
+            ? "Dimensione gomma"
+            : "Spessore penna"}
+        </span>
+
+        <input
+          type="range"
+          min="1"
+          max="18"
+          value={penSize}
+          onChange={(event) =>
+            setPenSize(Number(event.target.value))
+          }
+        />
+
+        <strong>{penSize}</strong>
+      </label>
+    </div>
+  )}
+</div>
       <div
         className="whiteboard-canvas-stage"
         style={{
@@ -3528,10 +3577,10 @@ if (
 {whiteboardTool !== "text" && (
   <p className="whiteboard-note">
     {whiteboardTool === "pen"
-      ? "Modalità penna: scrivi o disegna sulla lavagna."
+      ? "Modalità lavagna: usa la penna per scrivere o disegnare."
       : whiteboardTool === "eraser"
-      ? "Modalità gomma: passa sopra ai tratti disegnati per cancellarli."
-      : "Modalità muovi: trascina la lavagna per spostarti in ogni direzione."}
+      ? "Modalità lavagna: usa la gomma per cancellare i tratti."
+      : "Modalità lavagna: trascina per spostarti nella superficie."}
   </p>
 )}
     <div className="whiteboard-command-bar">
