@@ -258,6 +258,143 @@ ${data.result}
   }
 }
 
+function normalizeWhiteboardAiAnswer(rawAnswer) {
+  let text = String(rawAnswer || "");
+
+  text = text
+    .replace(/\\\[/g, "")
+    .replace(/\\\]/g, "")
+    .replace(/\\text\{([^}]+)\}/g, "$1")
+    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, "$1 / $2")
+    .replace(/^\s*-{3,}\s*$/gm, "")
+    .replace(/^\s*\|.*\|\s*$/gm, "")
+    .replace(/^\s*Sezione principale\s*$/gmi, "Concetti chiave")
+    .replace(/^\s*Riassumendo\s*$/gmi, "Mini schema finale")
+    .replace(/^\s*Se vuoi,.*$/gmi, "")
+    .replace(/^\s*Posso anche.*$/gmi, "")
+    .replace(/^\s*Fammi sapere.*$/gmi, "")
+    .replace(/\n\s*\n+/g, "\n");
+
+  const rawLines = text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const mergedLines = [];
+
+  for (let i = 0; i < rawLines.length; i += 1) {
+    const line = rawLines[i];
+
+    // Caso:
+    // •
+    // testo
+    if (/^[-*•]\s*$/.test(line)) {
+      const nextLine = rawLines[i + 1];
+
+      if (nextLine) {
+        mergedLines.push(`- ${nextLine}`);
+        i += 1;
+      }
+
+      continue;
+    }
+
+    // Caso:
+    // 1
+    // testo
+    // Lo trasformiamo in bullet, non in elenco numerato.
+    if (/^\d+$/.test(line)) {
+      const nextLine = rawLines[i + 1];
+
+      if (nextLine) {
+        mergedLines.push(`- ${nextLine}`);
+        i += 1;
+      }
+
+      continue;
+    }
+
+    mergedLines.push(line);
+  }
+
+  const finalLines = [];
+
+  mergedLines.forEach((line, index) => {
+    let cleanLine = line.trim();
+
+    if (!cleanLine) return;
+
+    const lower = cleanLine.toLowerCase();
+
+    if (index === 0 && !cleanLine.startsWith("#")) {
+      finalLines.push(`# ${cleanLine}`);
+      return;
+    }
+
+    if (
+      [
+        "concetti chiave",
+        "valori / casi importanti",
+        "valori importanti",
+        "casi importanti",
+        "quando serve ricordarlo",
+        "mini schema finale",
+        "sintesi finale",
+        "schema finale",
+        "in pratica",
+        "da ricordare",
+      ].includes(lower)
+    ) {
+      finalLines.push("");
+      finalLines.push(`## ${cleanLine}`);
+      return;
+    }
+
+    if (/^•\s+/.test(cleanLine)) {
+      cleanLine = cleanLine.replace(/^•\s+/, "- ");
+    }
+
+    if (/^\d+\.\s+/.test(cleanLine)) {
+      cleanLine = cleanLine.replace(/^\d+\.\s+/, "- ");
+    }
+
+    const keyValueMatch = cleanLine.match(/^([^:]{2,80}):\s*(.+)$/);
+
+    if (
+      keyValueMatch &&
+      !cleanLine.startsWith("-") &&
+      !cleanLine.includes("=")
+    ) {
+      finalLines.push(
+        `- **${keyValueMatch[1].trim()}:** ${keyValueMatch[2].trim()}`
+      );
+      return;
+    }
+
+    if (/^[-*•–—]\s*([^:*]{2,80}):\s*(.+)$/.test(cleanLine)) {
+  cleanLine = cleanLine.replace(
+    /^[-*•–—]\s*([^:*]{2,80}):\s*(.+)$/,
+    "- **$1:** $2"
+  );
+}
+
+    cleanLine = cleanLine
+      .replace(/:\s{2,}/g, ": ")
+      .replace(/\s{2,}/g, " ");
+
+    if (
+      cleanLine.includes("=") &&
+      cleanLine.endsWith(":")
+    ) {
+      cleanLine = cleanLine.slice(0, -1);
+    }
+
+    finalLines.push(cleanLine);
+  });
+
+  return finalLines.join("\n");
+}
+
 async function sendWhiteboardChatMessage(event) {
   event?.preventDefault();
 
@@ -317,16 +454,18 @@ async function sendWhiteboardChatMessage(event) {
       );
     }
 
-    const aiMessage = {
-      id: crypto.randomUUID(),
-      role: "assistant",
-      content:
-        data.answer ||
-        data.result ||
-        data.message ||
-        "Risposta AI non disponibile.",
-      createdAt: new Date().toISOString(),
-    };
+    const rawAiAnswer =
+  data.answer ||
+  data.result ||
+  data.message ||
+  "Risposta AI non disponibile.";
+
+const aiMessage = {
+  id: crypto.randomUUID(),
+  role: "assistant",
+  content: normalizeWhiteboardAiAnswer(rawAiAnswer),
+  createdAt: new Date().toISOString(),
+};
 
     const messagesWithAi = [
       ...messagesWithUser,
@@ -460,7 +599,7 @@ function buildWhiteboardChatPrompt(messages, subject) {
     .join("\n\n");
 
   return `
-Stai aiutando uno studente dentro la sezione Lavagna IA di PlanMe AI.
+Sei PlanMe AI, un assistente di studio tecnico, chiaro e visivamente ordinato.
 
 Materia o contesto:
 ${subject || "Non specificato"}
@@ -468,9 +607,40 @@ ${subject || "Non specificato"}
 Conversazione:
 ${conversation}
 
-Rispondi all'ultimo messaggio dello studente in modo chiaro, ordinato e utile.
-Se serve, usa schemi, punti chiave ed esempi.
-Non essere troppo lungo se la domanda è semplice.
+Rispondi all'ultimo messaggio dello studente.
+
+FORMATO OBBLIGATORIO:
+
+# Titolo breve con massimo 1 emoji
+
+## Concetti chiave
+- **Nome concetto:** spiegazione breve e tecnica.
+- **Nome concetto:** spiegazione breve e tecnica.
+- **Nome concetto:** spiegazione breve e tecnica.
+
+## Valori / casi importanti
+- **Caso 1:** spiegazione breve.
+- **Caso 2:** spiegazione breve.
+- **Caso 3:** spiegazione breve.
+
+## Mini schema finale
+- **Concetto 1:** sintesi utile.
+- **Concetto 2:** sintesi utile.
+- **Concetto 3:** sintesi utile.
+
+REGOLE STRETTE:
+- Non usare mai il titolo "Sezione principale".
+- Non usare mai elenchi numerati.
+- Non scrivere mai numeri isolati tipo "1", "2", "3".
+- Non usare mai il simbolo "•".
+- Usa solo punti elenco con trattino: "- **Nome:** testo".
+- Non lasciare righe vuote tra un punto elenco e l'altro.
+- Non usare tabelle Markdown.
+- Non usare linee separatrici tipo "---".
+- Non usare formule LaTeX.
+- Scrivi formule in testo semplice, per esempio: **Quoziente di De Ritis = AST / ALT**.
+- Non chiudere con frasi tipo "Se vuoi posso..." o "Fammi sapere...".
+- Risposta tecnica, bella da leggere, adatta a una demo pubblica.
 `.trim();
 }
 
@@ -2063,6 +2233,219 @@ const showMaterials =
 const showSettings =
   activeSection === "settings";
 
+  function cleanWhiteboardChatText(content) {
+  let text = String(content || "");
+
+  text = text
+    .replace(/\\\[/g, "")
+    .replace(/\\\]/g, "")
+    .replace(/\\text\{([^}]+)\}/g, "$1")
+    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, "$1 / $2")
+    .replace(/^\s*-{3,}\s*$/gm, "")
+    .replace(/^\s*\|.*\|\s*$/gm, "")
+    .replace(/^\s*Se vuoi,.*$/gmi, "")
+    .replace(/^\s*Posso anche.*$/gmi, "")
+    .replace(/^\s*Fammi sapere.*$/gmi, "")
+    .replace(/^\s*Riassumendo\s*$/gmi, "Mini schema finale");
+
+  const rawLines = text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+
+  const cleanedLines = [];
+
+  for (let i = 0; i < rawLines.length; i += 1) {
+    const line = rawLines[i];
+
+    // Caso brutto:
+    // •
+    // Enzima presente...
+    if (/^[-*•]\s*$/.test(line)) {
+      const nextLine = rawLines[i + 1];
+
+      if (nextLine) {
+        cleanedLines.push(`- ${nextLine}`);
+        i += 1;
+      }
+
+      continue;
+    }
+
+    // Caso brutto:
+    // 1
+    // In caso di...
+    if (/^\d+$/.test(line)) {
+      const nextLine = rawLines[i + 1];
+
+      if (nextLine) {
+        cleanedLines.push(`${line}. ${nextLine}`);
+        i += 1;
+      }
+
+      continue;
+    }
+
+    // Uniforma bullet con pallino
+    if (/^•\s+/.test(line)) {
+      cleanedLines.push(line.replace(/^•\s+/, "- "));
+      continue;
+    }
+
+    // Elimina residui LaTeX
+    if (
+      line === "\\[" ||
+      line === "\\]" ||
+      line === "$$"
+    ) {
+      continue;
+    }
+
+    cleanedLines.push(line);
+  }
+
+  return cleanedLines;
+}
+
+function renderInlineChatText(text) {
+  const parts = String(text).split(/(\*\*.*?\*\*|`.*?`)/g);
+
+  return parts.map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return (
+        <strong key={index}>
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return (
+        <code
+          key={index}
+          className="whiteboard-chat-inline-code"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+
+    return part;
+  });
+}
+
+function renderWhiteboardChatContent(content) {
+  const normalized = normalizeWhiteboardAiAnswer(content);
+
+  const lines = String(normalized || "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  return lines.map((line, index) => {
+    let cleanLine = line.trim();
+
+    if (!cleanLine) return null;
+
+    if (/^Sezione principale$/i.test(cleanLine)) {
+      cleanLine = "## Concetti chiave";
+    }
+
+    if (/^#{1,6}\s+/.test(cleanLine)) {
+      const titleText = cleanLine
+        .replace(/^#{1,6}\s+/, "")
+        .replace(/^Sezione principale$/i, "Concetti chiave");
+
+      return (
+        <h4 key={index} className="whiteboard-chat-title">
+          {renderInlineChatText(titleText)}
+        </h4>
+      );
+    }
+
+    const simpleSectionTitles = [
+      "concetti chiave",
+      "quando serve ricordarlo",
+      "mini schema finale",
+      "sintesi finale",
+      "schema finale",
+      "valori importanti",
+      "valori / casi importanti",
+      "da ricordare",
+      "in pratica",
+    ];
+
+    if (simpleSectionTitles.includes(cleanLine.toLowerCase())) {
+      return (
+        <h4 key={index} className="whiteboard-chat-title">
+          {cleanLine}
+        </h4>
+      );
+    }
+
+    // Trasforma "1. testo" in una card numerata
+    const numberMatch = cleanLine.match(/^(\d+)\.\s+(.+)$/);
+
+    if (numberMatch) {
+      return (
+        <div key={index} className="whiteboard-chat-number-card">
+          <span className="whiteboard-chat-section-number">
+            {numberMatch[1]}
+          </span>
+
+          <p>{renderInlineChatText(numberMatch[2])}</p>
+        </div>
+      );
+    }
+
+    // Prima i bullet
+if (/^[-•–—]\s+/.test(cleanLine) || /^\*\s+/.test(cleanLine)) {
+  cleanLine = cleanLine
+    .replace(/^[-•–—]\s+/, "")
+    .replace(/^\*\s+/, "")
+    .trim();
+
+  return (
+    <p key={index} className="whiteboard-chat-bullet">
+      {renderInlineChatText(cleanLine)}
+    </p>
+  );
+}
+
+// Poi le formule
+if (
+  cleanLine.includes("=") &&
+  cleanLine.length < 180
+) {
+  return (
+    <div key={index} className="whiteboard-chat-formula">
+      {renderInlineChatText(cleanLine.replace(/:$/, ""))}
+    </div>
+  );
+}
+
+    // Card tipo ALT: testo
+    const keyValueMatch = cleanLine.match(/^([^:]{2,80}):\s*(.+)$/);
+
+    if (keyValueMatch) {
+      return (
+        <div key={index} className="whiteboard-chat-key-card">
+          <strong>{keyValueMatch[1].trim()}</strong>
+          <span>
+            {renderInlineChatText(keyValueMatch[2].trim())}
+          </span>
+        </div>
+      );
+    }
+
+    return (
+      <p key={index} className="whiteboard-chat-paragraph">
+        {renderInlineChatText(cleanLine)}
+      </p>
+    );
+  });
+}
+
   return (
     <div className="app-shell">
     <aside className="sidebar">
@@ -2941,8 +3324,8 @@ const showSettings =
               </div>
 
               <div className="whiteboard-chat-bubble">
-                {message.content}
-              </div>
+  {renderWhiteboardChatContent(message.content)}
+</div>
             </div>
           ))
         )}
@@ -3001,11 +3384,13 @@ const showSettings =
       <div
         className="whiteboard-canvas-stage"
         style={{
-          width: WHITEBOARD_CANVAS_WIDTH,
-          height: WHITEBOARD_CANVAS_HEIGHT,
-          transform: `translate(${whiteboardPan.x}px, ${whiteboardPan.y}px) scale(${whiteboardZoom})`,
-        }}
-      >
+  width: WHITEBOARD_CANVAS_WIDTH,
+  height: WHITEBOARD_CANVAS_HEIGHT,
+  transform: `translate(${whiteboardPan.x}px, ${whiteboardPan.y}px) scale(${whiteboardZoom})`,
+  "--grid-line": `${1 / Math.max(whiteboardZoom, 0.35)}px`,
+  "--grid-major-line": `${1.7 / Math.max(whiteboardZoom, 0.35)}px`,
+}}
+>
         <canvas
           ref={whiteboardCanvasRef}
           className={

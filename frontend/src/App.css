@@ -1961,16 +1961,41 @@ small {
   top: 0;
   left: 0;
   transform-origin: 0 0;
+  overflow: hidden;
+
+  background-color: #080b18;
+  background-image:
+    linear-gradient(
+      rgba(255, 255, 255, 0.075) var(--grid-line, 1px),
+      transparent var(--grid-line, 1px)
+    ),
+    linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.075) var(--grid-line, 1px),
+      transparent var(--grid-line, 1px)
+    ),
+    linear-gradient(
+      rgba(124, 92, 255, 0.2) var(--grid-major-line, 1.7px),
+      transparent var(--grid-major-line, 1.7px)
+    ),
+    linear-gradient(
+      90deg,
+      rgba(124, 92, 255, 0.2) var(--grid-major-line, 1.7px),
+      transparent var(--grid-major-line, 1.7px)
+    );
+
+  background-size:
+    40px 40px,
+    40px 40px,
+    200px 200px,
+    200px 200px;
 }
 
 .whiteboard-canvas {
   display: block;
   width: 3000px;
   height: 2200px;
-  background:
-    linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px),
-    var(--card);
+  background: transparent;
   background-size: 50px 50px;
   cursor: crosshair;
   touch-action: none;
@@ -2271,4 +2296,538 @@ small {
   .whiteboard-chat-form button {
     width: 100%;
   }
+}
+.whiteboard-chat-message.assistant .whiteboard-chat-bubble {
+  background:
+    linear-gradient(135deg, rgba(124, 92, 255, 0.16), rgba(77, 141, 255, 0.08)),
+    rgba(255, 255, 255, 0.075);
+  border: 1px solid rgba(124, 92, 255, 0.22);
+  box-shadow: 0 18px 45px rgba(0, 0, 0, 0.22);
+}
+
+.whiteboard-chat-message.user .whiteboard-chat-bubble {
+  background: linear-gradient(135deg, #7c5cff, #4d8dff);
+  box-shadow: 0 14px 34px rgba(77, 141, 255, 0.24);
+}
+
+.whiteboard-chat-title {
+  margin: 0 0 10px;
+  font-size: 17px;
+  line-height: 1.35;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+}
+
+.whiteboard-chat-paragraph {
+  margin: 8px 0;
+  line-height: 1.6;
+}
+
+.whiteboard-chat-line {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 8px;
+  margin: 8px 0;
+  line-height: 1.55;
+}
+
+.whiteboard-chat-bullet-mark {
+  width: 20px;
+  height: 20px;
+  display: inline-grid;
+  place-items: center;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: rgba(124, 92, 255, 0.22);
+  color: #b9a8ff;
+  font-weight: 800;
+}
+
+.whiteboard-chat-number {
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  margin-top: 1px;
+  border-radius: 999px;
+  background: rgba(77, 141, 255, 0.22);
+  color: #9fc2ff;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.whiteboard-chat-inline-code {
+  padding: 2px 6px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #d9e4ff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92em;
+}
+
+.whiteboard-chat-space {
+  height: 6px;
+}
+
+.whiteboard-chat-bubble strong {
+  color: #ffffff;
+  font-weight: 800;
+}
+.whiteboard-chat-title {
+  margin: 14px 0 10px;
+  font-size: 18px;
+  line-height: 1.35;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+}
+
+.whiteboard-chat-title:first-child {
+  margin-top: 0;
+  font-size: 21px;
+}
+
+.whiteboard-chat-paragraph {
+  margin: 8px 0;
+  line-height: 1.6;
+}
+
+.whiteboard-chat-line {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 9px;
+  margin: 9px 0;
+  line-height: 1.55;
+}
+
+.whiteboard-chat-bullet-mark {
+  width: 21px;
+  height: 21px;
+  display: inline-grid;
+  place-items: center;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: rgba(124, 92, 255, 0.24);
+  color: #c7baff;
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.whiteboard-chat-number {
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: rgba(77, 141, 255, 0.24);
+  color: #b7d0ff;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.whiteboard-chat-formula {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(77, 141, 255, 0.12);
+  border: 1px solid rgba(77, 141, 255, 0.22);
+  color: #e7efff;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.whiteboard-chat-inline-code {
+  padding: 2px 6px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #d9e4ff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.92em;
+}
+
+.whiteboard-chat-space {
+  height: 5px;
+}
+
+.whiteboard-chat-bubble strong {
+  color: #ffffff;
+  font-weight: 800;
+}
+.whiteboard-chat-section-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0 10px;
+  font-size: 18px;
+  line-height: 1.35;
+  color: #ffffff;
+}
+
+.whiteboard-chat-section-title:first-child {
+  margin-top: 0;
+}
+
+.whiteboard-chat-section-number {
+  width: 26px;
+  height: 26px;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #7c5cff, #4d8dff);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.whiteboard-chat-formula {
+  margin: 12px 0;
+  padding: 13px 15px;
+  border-radius: 15px;
+  background: rgba(77, 141, 255, 0.13);
+  border: 1px solid rgba(77, 141, 255, 0.26);
+  color: #e7efff;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.whiteboard-chat-paragraph {
+  margin: 8px 0;
+  line-height: 1.6;
+}
+
+.whiteboard-chat-line {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 9px;
+  margin: 8px 0;
+  line-height: 1.55;
+}
+
+.whiteboard-chat-bullet-mark {
+  width: 21px;
+  height: 21px;
+  display: inline-grid;
+  place-items: center;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: rgba(124, 92, 255, 0.24);
+  color: #c7baff;
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.whiteboard-chat-space {
+  height: 5px;
+}
+.whiteboard-chat-section-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 12px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: rgba(124, 92, 255, 0.12);
+  border: 1px solid rgba(124, 92, 255, 0.2);
+}
+
+.whiteboard-chat-section-card:first-child {
+  margin-top: 0;
+}
+
+.whiteboard-chat-section-card h4 {
+  margin: 0;
+  color: #ffffff;
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.whiteboard-chat-section-number {
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #7c5cff, #4d8dff);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.whiteboard-chat-bullet {
+  position: relative;
+  margin: 8px 0;
+  padding-left: 28px;
+  line-height: 1.58;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.whiteboard-chat-bullet::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 0.72em;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #7c5cff, #4d8dff);
+  box-shadow: 0 0 0 4px rgba(124, 92, 255, 0.14);
+}
+
+.whiteboard-chat-title {
+  margin: 0 0 16px;
+  font-size: 21px;
+  line-height: 1.35;
+  color: #ffffff;
+}
+
+.whiteboard-chat-paragraph {
+  margin: 8px 0;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.whiteboard-chat-formula {
+  margin: 12px 0;
+  padding: 13px 15px;
+  border-radius: 15px;
+  background: rgba(77, 141, 255, 0.13);
+  border: 1px solid rgba(77, 141, 255, 0.26);
+  color: #e7efff;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.whiteboard-chat-space {
+  height: 4px;
+}
+.whiteboard-chat-key-card {
+  margin: 10px 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.075);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  line-height: 1.55;
+}
+
+.whiteboard-chat-key-card strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #ffffff;
+  font-size: 15px;
+}
+
+.whiteboard-chat-key-card span {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.whiteboard-chat-number-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 10px 0;
+  padding: 11px 13px;
+  border-radius: 16px;
+  background: rgba(77, 141, 255, 0.1);
+  border: 1px solid rgba(77, 141, 255, 0.18);
+}
+
+.whiteboard-chat-number-card p {
+  margin: 0;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.whiteboard-chat-title {
+  margin: 20px 0 12px;
+  font-size: 19px;
+  line-height: 1.35;
+  color: #ffffff;
+}
+
+.whiteboard-chat-title:first-child {
+  margin-top: 0;
+  font-size: 22px;
+}
+
+.whiteboard-chat-section-number {
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #7c5cff, #4d8dff);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.whiteboard-chat-bullet {
+  position: relative;
+  margin: 8px 0;
+  padding-left: 28px;
+  line-height: 1.58;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.whiteboard-chat-bullet::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 0.72em;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #7c5cff, #4d8dff);
+  box-shadow: 0 0 0 4px rgba(124, 92, 255, 0.14);
+}
+
+.whiteboard-chat-formula {
+  margin: 12px 0;
+  padding: 13px 15px;
+  border-radius: 15px;
+  background: rgba(77, 141, 255, 0.13);
+  border: 1px solid rgba(77, 141, 255, 0.26);
+  color: #e7efff;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.whiteboard-chat-paragraph {
+  margin: 8px 0;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.88);
+}
+.whiteboard-chat-message.assistant {
+  max-width: min(760px, 82%);
+}
+
+.whiteboard-chat-message.assistant .whiteboard-chat-bubble {
+  width: 100%;
+  padding: 18px 20px;
+}
+
+.whiteboard-chat-title {
+  margin: 22px 0 12px;
+  text-align: left;
+  font-size: 19px;
+  line-height: 1.35;
+  color: #ffffff;
+}
+
+.whiteboard-chat-title:first-child {
+  margin-top: 0;
+  text-align: center;
+  font-size: 22px;
+}
+
+.whiteboard-chat-key-card {
+  margin: 10px 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.075);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  line-height: 1.55;
+}
+
+.whiteboard-chat-key-card strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #ffffff;
+  font-size: 15px;
+}
+
+.whiteboard-chat-key-card span {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.whiteboard-chat-bullet {
+  position: relative;
+  margin: 8px 0;
+  padding-left: 26px;
+  line-height: 1.58;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.whiteboard-chat-bullet::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 0.72em;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #7c5cff, #4d8dff);
+  box-shadow: 0 0 0 4px rgba(124, 92, 255, 0.14);
+}
+
+.whiteboard-chat-formula {
+  margin: 12px 0;
+  padding: 14px 16px;
+  border-radius: 15px;
+  background: rgba(77, 141, 255, 0.13);
+  border: 1px solid rgba(77, 141, 255, 0.26);
+  color: #e7efff;
+  font-weight: 800;
+  line-height: 1.5;
+}
+.whiteboard-chat-message.assistant {
+  max-width: min(840px, 88%);
+}
+
+.whiteboard-chat-message.assistant .whiteboard-chat-bubble {
+  width: 100%;
+  text-align: left;
+}
+
+.whiteboard-chat-title {
+  text-align: left;
+}
+
+.whiteboard-chat-title:first-child {
+  text-align: center;
+}
+
+.whiteboard-chat-bullet {
+  text-align: left;
+  display: block;
+}
+
+.whiteboard-chat-bullet strong {
+  color: #ffffff;
+  font-weight: 850;
+}
+
+.whiteboard-chat-formula {
+  text-align: left;
+}
+
+.whiteboard-chat-key-card {
+  text-align: left;
+}
+
+.whiteboard-chat-number-card {
+  text-align: left;
+}
+.whiteboard-chat-message.assistant {
+  max-width: min(920px, 92%);
+}
+
+.whiteboard-chat-message.assistant .whiteboard-chat-bubble {
+  padding: 22px 24px;
+}
+.whiteboard-chat-title {
+  margin-top: 26px;
+  margin-bottom: 14px;
+}
+
+.whiteboard-chat-title:first-child {
+  margin-top: 0;
+  margin-bottom: 22px;
+}
+
+.whiteboard-chat-bullet {
+  margin: 10px 0;
 }
