@@ -101,6 +101,7 @@ const [activeWhiteboardId, setActiveWhiteboardId] = useState("");
 
 const whiteboardCanvasRef = useRef(null);
 const whiteboardPreviewCanvasRef = useRef(null);
+const whiteboardChatEndRef = useRef(null);
 const hasWhiteboardDrawingRef = useRef(false);
 const whiteboardHistoryRef = useRef({});
 const whiteboardHistoryIndexRef = useRef({});
@@ -509,6 +510,28 @@ const aiMessage = {
   }
 }
 
+function resetWhiteboardChat() {
+  if (whiteboardChatLoading) return;
+
+  const hasMessages = whiteboardChatMessages.length > 0;
+
+  if (hasMessages) {
+    const confirmed = window.confirm(
+      "Vuoi iniziare una nuova chat? La conversazione attuale verrà cancellata da questa lavagna."
+    );
+
+    if (!confirmed) return;
+  }
+
+  const emptyChatContent = stringifyWhiteboardChatMessages([]);
+
+  setWhiteboardChatMessages([]);
+  setWhiteboardChatInput("");
+  setWhiteboardContent(emptyChatContent);
+
+  saveCurrentWhiteboard(emptyChatContent);
+}
+
 function createEmptyWhiteboard(title = "Nuova lavagna") {
   return {
     id: crypto.randomUUID(),
@@ -589,58 +612,89 @@ function stringifyWhiteboardChatMessages(messages) {
 }
 
 function buildWhiteboardChatPrompt(messages, subject) {
-  const conversation = messages
+  const recentMessages = messages.slice(-10);
+
+  const conversation = recentMessages
     .map((message) => {
       const speaker =
-        message.role === "user" ? "Studente" : "AI";
+        message.role === "user" ? "Studente" : "PlanMe AI";
 
       return `${speaker}: ${message.content}`;
     })
     .join("\n\n");
 
+  const lastUserMessage =
+    [...messages]
+      .reverse()
+      .find((message) => message.role === "user")
+      ?.content || "";
+
   return `
-Sei PlanMe AI, un assistente di studio tecnico, chiaro e visivamente ordinato.
+Sei PlanMe AI, un tutor di studio tecnico, preciso e visivamente ordinato.
 
 Materia o contesto:
 ${subject || "Non specificato"}
 
-Conversazione:
+Conversazione recente:
 ${conversation}
 
-Rispondi all'ultimo messaggio dello studente.
+Ultima richiesta dello studente:
+${lastUserMessage}
 
-FORMATO OBBLIGATORIO:
+OBIETTIVO:
+Rispondi all'ultima richiesta dello studente seguendo il filo della conversazione.
+Se lo studente dice "approfondisci", "spiegalo meglio", "fammi esempi", "con esempi grafici", "continua", devi partire dall'argomento già discusso e svilupparlo, senza ricominciare da zero.
 
-# Titolo breve con massimo 1 emoji
-
-## Concetti chiave
-- **Nome concetto:** spiegazione breve e tecnica.
-- **Nome concetto:** spiegazione breve e tecnica.
-- **Nome concetto:** spiegazione breve e tecnica.
-
-## Valori / casi importanti
-- **Caso 1:** spiegazione breve.
-- **Caso 2:** spiegazione breve.
-- **Caso 3:** spiegazione breve.
-
-## Mini schema finale
-- **Concetto 1:** sintesi utile.
-- **Concetto 2:** sintesi utile.
-- **Concetto 3:** sintesi utile.
-
-REGOLE STRETTE:
-- Non usare mai il titolo "Sezione principale".
-- Non usare mai elenchi numerati.
-- Non scrivere mai numeri isolati tipo "1", "2", "3".
-- Non usare mai il simbolo "•".
-- Usa solo punti elenco con trattino: "- **Nome:** testo".
-- Non lasciare righe vuote tra un punto elenco e l'altro.
+STILE:
+- Usa un tono tecnico ma comprensibile.
+- Non fare risposte generiche.
+- Non ripetere inutilmente tutta la spiegazione precedente.
+- Se la domanda è semplice, rispondi in modo sintetico.
+- Se la domanda è complessa, puoi usare più sezioni.
+- Usa titoli chiari con ##.
+- Usa punti elenco con "- **Nome:** testo".
+- Non usare il simbolo "•".
 - Non usare tabelle Markdown.
 - Non usare linee separatrici tipo "---".
 - Non usare formule LaTeX.
-- Scrivi formule in testo semplice, per esempio: **Quoziente di De Ritis = AST / ALT**.
+- Scrivi formule in testo semplice, per esempio: **ΔU = Q - L**.
 - Non chiudere con frasi tipo "Se vuoi posso..." o "Fammi sapere...".
-- Risposta tecnica, bella da leggere, adatta a una demo pubblica.
+
+QUANDO LA DOMANDA È COMPLESSA:
+Puoi organizzare la risposta così, ma solo se serve:
+
+# Titolo breve con massimo 1 emoji
+
+## Idea centrale
+- **Concetto chiave:** spiegazione.
+
+## Spiegazione passo passo
+- **Passo 1:** spiegazione.
+- **Passo 2:** spiegazione.
+- **Passo 3:** spiegazione.
+
+## Esempio guidato
+- **Situazione:** descrizione concreta.
+- **Cosa succede:** spiegazione.
+- **Risultato:** conclusione.
+
+## Schema grafico testuale
+Usa piccoli schemi testuali, per esempio:
+Sistema riceve calore → energia interna aumenta → può compiere lavoro
+
+Oppure grafici descritti così:
+Asse X: Volume
+Asse Y: Pressione
+Area sotto la curva: lavoro
+
+## Errori da evitare
+- **Errore comune:** correzione.
+
+## Sintesi finale
+- **Da ricordare:** concetto finale.
+
+IMPORTANTE:
+La risposta deve essere bella da leggere nella chat di PlanMe AI, utile per studiare e adatta a una demo pubblica.
 `.trim();
 }
 
@@ -2117,6 +2171,27 @@ useEffect(() => {
   whiteboardTool,
   activeWhiteboardId,
 ]);
+
+useEffect(() => {
+  if (activeSection !== "whiteboard") return;
+  if (whiteboardTool !== "text") return;
+
+  const timer = setTimeout(() => {
+    whiteboardChatEndRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "end",
+    });
+  }, 100);
+
+  return () => {
+    clearTimeout(timer);
+  };
+}, [
+  activeSection,
+  whiteboardTool,
+  whiteboardChatMessages.length,
+  whiteboardChatLoading,
+]);
  
   const filteredTasks =
     selectedGoalId === "all"
@@ -3291,14 +3366,23 @@ if (
   {whiteboardTool === "text" ? (
     <section className="whiteboard-chat-mode">
       <div className="whiteboard-chat-header">
-        <div>
-          <h3>Chat AI</h3>
-          <p>
-            Scrivi una domanda, chiedi una spiegazione o fatti aiutare
-            a costruire uno schema.
-          </p>
-        </div>
-      </div>
+  <div>
+    <h3>Chat AI</h3>
+    <p>
+      Scrivi una domanda, chiedi una spiegazione o fatti aiutare
+      a costruire uno schema.
+    </p>
+  </div>
+
+  <button
+    type="button"
+    className="secondary whiteboard-chat-new-button"
+    onClick={resetWhiteboardChat}
+    disabled={whiteboardChatLoading}
+  >
+    Nuova chat
+  </button>
+</div>
 
       <div className="whiteboard-chat-messages">
         {whiteboardChatMessages.length === 0 ? (
@@ -3341,6 +3425,7 @@ if (
             </div>
           </div>
         )}
+        <div ref={whiteboardChatEndRef} className="whiteboard-chat-end" />
       </div>
 
       <form

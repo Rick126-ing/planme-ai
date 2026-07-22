@@ -2831,3 +2831,23 @@ small {
 .whiteboard-chat-bullet {
   margin: 10px 0;
 }
+.whiteboard-chat-new-button {
+  flex: 0 0 auto;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.whiteboard-chat-new-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.whiteboard-chat-end {
+  height: 1px;
+}
+
+.whiteboard-chat-messages {
+  scroll-behavior: smooth;
+}
