@@ -93,10 +93,14 @@ const [whiteboardContent, setWhiteboardContent] = useState("");
 const [whiteboardSubject, setWhiteboardSubject] = useState("");
 const [whiteboardGoalId, setWhiteboardGoalId] = useState("");
 const [whiteboardLoading, setWhiteboardLoading] = useState(false);
+const [whiteboardChatMessages, setWhiteboardChatMessages] = useState([]);
+const [whiteboardChatInput, setWhiteboardChatInput] = useState("");
+const [whiteboardChatLoading, setWhiteboardChatLoading] = useState(false);
 const [whiteboards, setWhiteboards] = useState([]);
 const [activeWhiteboardId, setActiveWhiteboardId] = useState("");
 
 const whiteboardCanvasRef = useRef(null);
+const whiteboardPreviewCanvasRef = useRef(null);
 const hasWhiteboardDrawingRef = useRef(false);
 const whiteboardHistoryRef = useRef({});
 const whiteboardHistoryIndexRef = useRef({});
@@ -254,6 +258,118 @@ ${data.result}
   }
 }
 
+async function sendWhiteboardChatMessage(event) {
+  event?.preventDefault();
+
+  const text = whiteboardChatInput.trim();
+
+  if (!text || whiteboardChatLoading) return;
+
+  const userMessage = {
+    id: crypto.randomUUID(),
+    role: "user",
+    content: text,
+    createdAt: new Date().toISOString(),
+  };
+
+  const messagesWithUser = [
+    ...whiteboardChatMessages,
+    userMessage,
+  ];
+
+  setWhiteboardChatMessages(messagesWithUser);
+  setWhiteboardChatInput("");
+  setWhiteboardChatLoading(true);
+
+  const userContent = stringifyWhiteboardChatMessages(
+    messagesWithUser
+  );
+
+  setWhiteboardContent(userContent);
+  saveCurrentWhiteboard(userContent);
+
+  try {
+    const prompt = buildWhiteboardChatPrompt(
+      messagesWithUser,
+      whiteboardSubject
+    );
+
+    const res = await fetch(`${API_BASE}/whiteboard/solve`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        input: prompt,
+        mode: "explain",
+        subject: whiteboardSubject,
+        imageData: null,
+      }),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(
+        data.error ||
+          data.detail ||
+          "Errore durante la risposta AI"
+      );
+    }
+
+    const aiMessage = {
+      id: crypto.randomUUID(),
+      role: "assistant",
+      content:
+        data.answer ||
+        data.result ||
+        data.message ||
+        "Risposta AI non disponibile.",
+      createdAt: new Date().toISOString(),
+    };
+
+    const messagesWithAi = [
+      ...messagesWithUser,
+      aiMessage,
+    ];
+
+    setWhiteboardChatMessages(messagesWithAi);
+
+    const aiContent = stringifyWhiteboardChatMessages(
+      messagesWithAi
+    );
+
+    setWhiteboardContent(aiContent);
+    saveCurrentWhiteboard(aiContent);
+  } catch (error) {
+    console.error("Errore chat lavagna:", error);
+
+    const errorMessage = {
+      id: crypto.randomUUID(),
+      role: "assistant",
+      content:
+        "Si è verificato un errore durante la risposta AI. Riprova tra poco.",
+      createdAt: new Date().toISOString(),
+    };
+
+    const messagesWithError = [
+      ...messagesWithUser,
+      errorMessage,
+    ];
+
+    setWhiteboardChatMessages(messagesWithError);
+
+    const errorContent = stringifyWhiteboardChatMessages(
+      messagesWithError
+    );
+
+    setWhiteboardContent(errorContent);
+    saveCurrentWhiteboard(errorContent);
+  } finally {
+    setWhiteboardChatLoading(false);
+  }
+}
+
 function createEmptyWhiteboard(title = "Nuova lavagna") {
   return {
     id: crypto.randomUUID(),
@@ -298,6 +414,64 @@ function createWhiteboardPayload(whiteboard) {
     pan_x: Number(whiteboard.pan?.x) || 0,
     pan_y: Number(whiteboard.pan?.y) || 0,
   };
+}
+
+function parseWhiteboardChatContent(content) {
+  if (!content) return [];
+
+  try {
+    const parsed = JSON.parse(content);
+
+    if (
+      parsed?.type === "whiteboard-chat-v1" &&
+      Array.isArray(parsed.messages)
+    ) {
+      return parsed.messages;
+    }
+  } catch (error) {
+    // Vecchio contenuto testuale: lo importiamo come primo messaggio.
+  }
+
+  return [
+    {
+      id: crypto.randomUUID(),
+      role: "user",
+      content,
+      createdAt: new Date().toISOString(),
+    },
+  ];
+}
+
+function stringifyWhiteboardChatMessages(messages) {
+  return JSON.stringify({
+    type: "whiteboard-chat-v1",
+    messages,
+  });
+}
+
+function buildWhiteboardChatPrompt(messages, subject) {
+  const conversation = messages
+    .map((message) => {
+      const speaker =
+        message.role === "user" ? "Studente" : "AI";
+
+      return `${speaker}: ${message.content}`;
+    })
+    .join("\n\n");
+
+  return `
+Stai aiutando uno studente dentro la sezione Lavagna IA di PlanMe AI.
+
+Materia o contesto:
+${subject || "Non specificato"}
+
+Conversazione:
+${conversation}
+
+Rispondi all'ultimo messaggio dello studente in modo chiaro, ordinato e utile.
+Se serve, usa schemi, punti chiave ed esempi.
+Non essere troppo lungo se la domanda è semplice.
+`.trim();
 }
 
 async function createWhiteboardInDatabase(whiteboard) {
@@ -539,6 +713,12 @@ function applyWhiteboardState(whiteboard) {
   setWhiteboardSubject(whiteboard.subject || "");
   setWhiteboardGoalId(whiteboard.goalId || "");
 
+  setWhiteboardChatMessages(
+    parseWhiteboardChatContent(whiteboard.content || "")
+  );
+
+  setWhiteboardChatInput("");
+
   const restoredZoom = whiteboard.zoom || 1;
   const restoredPan = whiteboard.pan || { x: 0, y: 0 };
 
@@ -552,46 +732,48 @@ function applyWhiteboardState(whiteboard) {
     return;
   }
 
-  // Fa comparire il canvas prima di ripristinare il disegno.
-  setWhiteboardTool("pen");
+  if (whiteboardTool === "text") {
+    return;
+  }
 
   setTimeout(() => {
-    const canvas = whiteboardCanvasRef.current;
-
-    if (!canvas) {
-      console.error("Canvas non disponibile durante il ripristino.");
-      return;
-    }
-
-    canvas.dataset.ready = "false";
-    setupWhiteboardCanvas();
-
-    const ctx = canvas.getContext("2d");
-    const image = new Image();
-
-    image.onload = () => {
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(
-        image,
-        0,
-        0,
-        canvas.width,
-        canvas.height
-      );
-      ctx.restore();
-
-      hasWhiteboardDrawingRef.current = true;
-      setHasWhiteboardDrawing(true);
-    };
-
-    image.onerror = () => {
-      console.error("Errore nel caricamento del disegno salvato.");
-    };
-
-    image.src = whiteboard.drawingData;
+    restoreWhiteboardDrawing(whiteboard.drawingData);
   }, 120);
+}
+
+function restoreWhiteboardDrawing(drawingData) {
+  const canvas = whiteboardCanvasRef.current;
+
+  if (!canvas || !drawingData) return;
+
+  canvas.dataset.ready = "false";
+  setupWhiteboardCanvas();
+
+  const ctx = canvas.getContext("2d");
+  const image = new Image();
+
+  image.onload = () => {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(
+      image,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
+    ctx.restore();
+
+    hasWhiteboardDrawingRef.current = true;
+    setHasWhiteboardDrawing(true);
+  };
+
+  image.onerror = () => {
+    console.error("Errore nel caricamento del disegno salvato.");
+  };
+
+  image.src = drawingData;
 }
 
 function saveCurrentWhiteboard(
@@ -1737,6 +1919,34 @@ useEffect(() => {
   whiteboardPan.x,
   whiteboardPan.y,
 ]);
+
+useEffect(() => {
+  if (activeSection !== "whiteboard") return;
+  if (whiteboardTool === "text") return;
+  if (!activeWhiteboardId) return;
+
+  const currentWhiteboard = whiteboards.find(
+    (whiteboard) => whiteboard.id === activeWhiteboardId
+  );
+
+  if (!currentWhiteboard) return;
+
+  const timer = setTimeout(() => {
+    setupWhiteboardCanvas();
+
+    if (currentWhiteboard.drawingData) {
+      restoreWhiteboardDrawing(currentWhiteboard.drawingData);
+    }
+  }, 120);
+
+  return () => {
+    clearTimeout(timer);
+  };
+}, [
+  activeSection,
+  whiteboardTool,
+  activeWhiteboardId,
+]);
  
   const filteredTasks =
     selectedGoalId === "all"
@@ -2607,7 +2817,7 @@ const showSettings =
     className={whiteboardTool === "text" ? "tool-button active" : "tool-button"}
     onClick={() => setWhiteboardTool("text")}
   >
-    Testo
+    Chat AI
   </button>
 
   <button
@@ -2696,75 +2906,152 @@ const showSettings =
 
 <div className="whiteboard-surface-wrap">
   {whiteboardTool === "text" ? (
-    <textarea
-      className="whiteboard-surface"
-      value={whiteboardContent}
-      onChange={(e) => setWhiteboardContent(e.target.value)}
-      placeholder={`Scrivi qui il testo, l'esercizio o il tuo svolgimento...
-  onBlur={() => {
-    saveCurrentWhiteboard();
-    recordWhiteboardHistory();
-  }}
+    <section className="whiteboard-chat-mode">
+      <div className="whiteboard-chat-header">
+        <div>
+          <h3>Chat AI</h3>
+          <p>
+            Scrivi una domanda, chiedi una spiegazione o fatti aiutare
+            a costruire uno schema.
+          </p>
+        </div>
+      </div>
 
-Esempio:
-Esercizio:
-Calcola ...
+      <div className="whiteboard-chat-messages">
+        {whiteboardChatMessages.length === 0 ? (
+          <div className="whiteboard-chat-empty">
+            <h4>Inizia una conversazione</h4>
+            <p>
+              Puoi chiedere all'AI di spiegarti un argomento,
+              correggere un ragionamento o preparare uno schema.
+            </p>
+          </div>
+        ) : (
+          whiteboardChatMessages.map((message) => (
+            <div
+              key={message.id}
+              className={
+                message.role === "user"
+                  ? "whiteboard-chat-message user"
+                  : "whiteboard-chat-message assistant"
+              }
+            >
+              <div className="whiteboard-chat-role">
+                {message.role === "user" ? "Tu" : "PlanMe AI"}
+              </div>
 
-Mio svolgimento:
-...
+              <div className="whiteboard-chat-bubble">
+                {message.content}
+              </div>
+            </div>
+          ))
+        )}
 
-Poi clicca Risolvi, Correggi o Spiega.`}
-    />
+        {whiteboardChatLoading && (
+          <div className="whiteboard-chat-message assistant">
+            <div className="whiteboard-chat-role">
+              PlanMe AI
+            </div>
+
+            <div className="whiteboard-chat-bubble loading">
+              Sto ragionando...
+            </div>
+          </div>
+        )}
+      </div>
+
+      <form
+        className="whiteboard-chat-form"
+        onSubmit={sendWhiteboardChatMessage}
+      >
+        <textarea
+          value={whiteboardChatInput}
+          onChange={(event) =>
+            setWhiteboardChatInput(event.target.value)
+          }
+          onKeyDown={(event) => {
+            if (
+              event.key === "Enter" &&
+              !event.shiftKey
+            ) {
+              event.preventDefault();
+              sendWhiteboardChatMessage(event);
+            }
+          }}
+          placeholder="Scrivi alla tua AI..."
+          rows={3}
+        />
+
+        <button
+          type="submit"
+          disabled={
+            whiteboardChatLoading ||
+            !whiteboardChatInput.trim()
+          }
+        >
+          {whiteboardChatLoading ? "Invio..." : "Invia"}
+        </button>
+      </form>
+    </section>
   ) : (
-    <div className="whiteboard-canvas-viewport" ref={whiteboardViewportRef}>
-  <div
-    className="whiteboard-canvas-stage"
-    style={{
-      width: WHITEBOARD_CANVAS_WIDTH,
-      height: WHITEBOARD_CANVAS_HEIGHT,
-      transform: `translate(${whiteboardPan.x}px, ${whiteboardPan.y}px) scale(${whiteboardZoom})`,
-    }}
-  >
-    <canvas
-      ref={whiteboardCanvasRef}
-      className={
-        whiteboardTool === "eraser"
-          ? "whiteboard-canvas eraser-mode"
-          : whiteboardTool === "move"
-          ? "whiteboard-canvas move-mode"
-          : "whiteboard-canvas"
-      }
-      onPointerDown={(event) => {
-        if (whiteboardTool === "move") {
-          startWhiteboardPan(event);
-        } else {
-          startDrawing(event);
-        }
-      }}
-      onPointerMove={(event) => {
-        if (whiteboardTool === "move") {
-          moveWhiteboardPan(event);
-        } else {
-          drawOnWhiteboard(event);
-        }
-      }}
-      onPointerUp={(event) => {
-        if (whiteboardTool === "move") {
-          stopWhiteboardPan(event);
-        } else {
-          stopDrawing(event);
-        }
-      }}
-      onPointerLeave={(event) => {
-        if (whiteboardTool === "move") {
-          stopWhiteboardPan(event);
-        } else {
-          stopDrawing(event);
-        }
-      }}
-    />
-  </div>
-</div>
+    <div
+      className="whiteboard-canvas-viewport"
+      ref={whiteboardViewportRef}
+    >
+      <div
+        className="whiteboard-canvas-stage"
+        style={{
+          width: WHITEBOARD_CANVAS_WIDTH,
+          height: WHITEBOARD_CANVAS_HEIGHT,
+          transform: `translate(${whiteboardPan.x}px, ${whiteboardPan.y}px) scale(${whiteboardZoom})`,
+        }}
+      >
+        <canvas
+          ref={whiteboardCanvasRef}
+          className={
+            whiteboardTool === "eraser"
+              ? "whiteboard-canvas eraser-mode"
+              : whiteboardTool === "move"
+              ? "whiteboard-canvas move-mode"
+              : "whiteboard-canvas"
+          }
+          onPointerDown={(event) => {
+            if (whiteboardTool === "move") {
+              startWhiteboardPan(event);
+            } else {
+              startDrawing(event);
+            }
+          }}
+          onPointerMove={(event) => {
+            if (whiteboardTool === "move") {
+              moveWhiteboardPan(event);
+            } else {
+              drawOnWhiteboard(event);
+            }
+          }}
+          onPointerUp={(event) => {
+            if (whiteboardTool === "move") {
+              stopWhiteboardPan(event);
+            } else {
+              stopDrawing(event);
+            }
+          }}
+          onPointerLeave={(event) => {
+            if (whiteboardTool === "move") {
+              stopWhiteboardPan(event);
+            } else {
+              stopDrawing(event);
+            }
+          }}
+        />
+
+        <canvas
+          ref={whiteboardPreviewCanvasRef}
+          className="whiteboard-preview-canvas"
+          aria-hidden="true"
+        />
+      </div>
+    </div>
   )}
 </div>
 
